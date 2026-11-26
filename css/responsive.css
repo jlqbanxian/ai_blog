@@ -1,0 +1,201 @@
+/* ==========================================================================
+   responsive.css — 不同屏幕尺寸下的布局调整，以及打印样式
+   断点：1024px 及以上显示右侧栏；768px 及以下切换为移动端导航
+   ========================================================================== */
+
+/* ---------- 平板：加大页面留白 ---------- */
+
+@media (min-width: 768px) {
+  .main-content {
+    padding: var(--space-10) var(--space-8);
+  }
+}
+
+@media (min-width: 640px) {
+  .article-detail {
+    padding: var(--space-10) var(--space-8);
+  }
+
+  .article-title {
+    font-size: var(--text-3xl);
+  }
+}
+
+/* ---------- 桌面：首页显示右侧栏 ---------- */
+
+@media (min-width: 1024px) {
+  .home-layout {
+    grid-template-columns: minmax(0, 1fr) var(--sidebar-width);
+  }
+}
+
+/* ---------- 手机：侧栏移到列表下方，导航折叠成菜单按钮 ---------- */
+
+@media (max-width: 768px) {
+  :root {
+    --text-3xl: 1.5rem;
+    --text-2xl: 1.25rem;
+    --text-xl: 1.125rem;
+  }
+
+  .nav-search {
+    display: none;
+  }
+
+  .nav-actions {
+    margin-left: auto;
+  }
+
+  .nav-mobile-toggle {
+    display: flex;
+  }
+
+  /* 展开后的菜单铺满导航栏下方。定位参照的是 .navbar（sticky 即已定位） */
+  .nav-center {
+    position: absolute;
+    top: var(--nav-height);
+    right: 0;
+    left: 0;
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    height: auto;
+    margin-left: 0;
+    padding: var(--space-3) var(--space-4);
+    background: rgb(7 19 36);
+    border-top: 1px solid rgb(15 36 62);
+    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
+  }
+
+  .nav-center.open {
+    display: flex;
+  }
+
+  .nav-link {
+    width: 100%;
+    height: auto;
+    padding: var(--space-3);
+    border-bottom: none;
+    border-radius: var(--radius-sm);
+  }
+
+  .nav-link.active {
+    background: rgb(17 50 89);
+  }
+
+  .card {
+    padding: var(--space-4);
+  }
+
+  .article-detail {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .article-content {
+    font-size: 14px;
+  }
+
+  /* 「返回首页」和面包屑各占一行，避免长标题把路径挤成一个字一行 */
+  .article-breadcrumb {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .state-block {
+    padding: var(--space-10) var(--space-2);
+  }
+
+  .footer {
+    padding: var(--space-8) var(--space-4);
+  }
+}
+
+@media (max-width: 480px) {
+  .nav-container {
+    padding: 0 var(--space-4);
+  }
+
+  .nav-brand {
+    font-size: var(--text-lg);
+  }
+
+  .nav-tagline {
+    display: none;
+  }
+
+  .main-content {
+    padding: var(--space-5) var(--space-3);
+  }
+
+  .section-heading-title {
+    font-size: var(--text-base);
+  }
+
+  .back-to-top {
+    right: var(--space-4);
+    bottom: var(--space-4);
+  }
+}
+
+/* ---------- 打印：只保留正文 ---------- */
+
+@media print {
+  .navbar,
+  .footer,
+  .back-to-top,
+  .sidebar,
+  .filter-bar,
+  .article-breadcrumb {
+    display: none !important;
+  }
+
+  .main-content {
+    padding: 0;
+  }
+
+  .home-layout {
+    display: block;
+  }
+
+  body {
+    background: #ffffff;
+  }
+
+  .article-detail {
+    padding: 0;
+    border: none;
+    box-shadow: none;
+  }
+
+  /* 代码块改成白底黑字，省墨 */
+  .article-content pre,
+  .article-content pre code,
+  .article-content pre code.hljs {
+    background: #ffffff;
+    box-shadow: none;
+    border-color: #bbbbbb;
+  }
+
+  .article-content pre code,
+  .article-content pre code * {
+    color: #000000 !important;
+  }
+
+  .card {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+}
+
+/* ---------- 系统开启了「减少动态效果」时，去掉过渡和动画 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

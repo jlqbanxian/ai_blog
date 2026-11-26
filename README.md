@@ -1,0 +1,163 @@
+# 我的博客
+
+一个纯 HTML + CSS + JavaScript 的个人博客：没有构建步骤，没有框架，不依赖任何 CDN。
+文章用 Markdown 写，站点信息和文章索引都集中在 `js/config.js` 里，可以直接部署到 GitHub Pages 或 EdgeOne Pages。
+
+## 功能
+
+- **文章列表、文章详情、关于页面**
+- 搜索，以及按标签、分类筛选（三者可以叠加）
+- Markdown 渲染、代码语法高亮、图片懒加载
+- 深色模式（跟随系统设置）
+- 移动端适配：折叠菜单、侧栏自动排到列表下方
+- 草稿（不出现在列表里，但可以通过地址预览）、404 页面、加载失败重试
+- 返回列表时记住刚才的滚动位置
+
+## 目录结构
+
+```
+.
+├── index.html            整站唯一的 HTML 文件：导航栏 + 页脚，中间内容由 JS 渲染
+├── about.md              「关于」页面的内容
+├── css/
+│   ├── style.css         设计变量（配色、字体、间距）、导航栏、首页、侧边栏、页脚
+│   ├── article.css       文章正文的排版
+│   └── responsive.css    不同屏幕尺寸的适配、打印样式
+├── js/
+│   ├── config.js         ★ 站点配置：站点信息 + 文章索引（日常只改这个）
+│   ├── router.js         hash 路由（#/、#/article/xxx、#/about）
+│   ├── renderer.js       各页面的渲染
+│   └── app.js            启动入口、搜索框、移动端菜单等交互
+├── posts/                文章正文（Markdown）
+│   └── images/           文章里用到的图片
+├── assets/lib/           第三方库的本地副本：marked、highlight.js
+├── .nojekyll             让 GitHub Pages 跳过 Jekyll 处理（不要删除）
+└── .gitignore
+```
+
+## 本地预览
+
+需要通过本地服务器打开，不能直接双击 `index.html` —— 浏览器不允许 `file://` 页面读取本地的 `.md` 文件。
+
+在项目目录下执行（任选其一）：
+
+```bash
+# 已安装 Python
+python -m http.server 8000
+
+# 或者，已安装 Node.js
+npx serve .
+```
+
+然后访问 <http://localhost:8000/>。修改任何文件后刷新浏览器即可看到效果。
+
+## 写一篇新文章
+
+1. 在 `posts/` 目录里新建一个 Markdown 文件，例如 `my-first-post.md`。
+2. 打开 `js/config.js`，在 `posts` 数组里加一条记录：
+
+```js
+{
+  slug: 'my-first-post',        // 对应 posts/my-first-post.md，也是文章地址 #/article/my-first-post
+  title: '我的第一篇文章',
+  date: '2026-12-01',
+  category: '随笔',
+  tags: ['开始'],
+  excerpt: '显示在文章列表里的摘要，建议写一两句话。',
+},
+```
+
+各字段的含义：
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `slug` | 是 | 文件名（不含 `.md`）。建议只用小写字母、数字和 `-` |
+| `title` | 是 | 标题 |
+| `date` | 是 | 发布日期，格式 `YYYY-MM-DD`。列表按它从新到旧排列 |
+| `category` | 否 | 分类。侧栏的「分类」会自动汇总 |
+| `tags` | 否 | 标签数组。侧栏的「标签」会自动汇总 |
+| `excerpt` | 否 | 列表里显示的摘要 |
+| `published` | 否 | 写 `false` 表示草稿 |
+
+几条约定：
+
+- **正文从二级标题（`##`）开始写**，不要写一级标题 —— 标题由配置里的 `title` 生成。
+- **图片**放在 `posts/images/` 下，用相对于 Markdown 文件的路径引用：`![说明](images/photo.jpg)`。
+- **单个换行就会换行显示**，不需要在行尾留两个空格（如果不想要这个效果，把 `js/app.js` 里的 `breaks: true` 改成 `false`）。
+- **草稿**（`published: false`）不会出现在列表、分类和标签里，但在地址栏输入 `#/article/文件名` 可以直接打开预览。注意静态托管没有权限控制，草稿文件本身是公开的，只是别人不知道地址。
+- 文件请保存为 **UTF-8 编码**。
+
+## 修改站点信息
+
+都在 `js/config.js` 的顶部：
+
+| 字段 | 说明 |
+| --- | --- |
+| `title` | 站点名称：导航栏、页脚、浏览器标签页 |
+| `tagline` | 一句话标语，显示在站点名称下方和页脚。留空则不显示 |
+| `description` | 站点描述，给搜索引擎看的 |
+| `author` / `role` / `bio` | 作者名、身份标签、简介：显示在侧栏作者卡片里 |
+| `avatar` | 头像图片路径，例如 `assets/avatar.png`。留空则显示作者名的第一个字 |
+| `socials` | 社交链接数组，不需要就留 `[]` |
+| `footerText` | 页脚的版权说明，留空则使用默认文案 |
+
+浏览器标签页上的图标（favicon）是 `index.html` 里 `<link rel="icon">` 的一张内嵌 SVG，想换的话把那一行改成自己的图标路径即可。
+
+## 部署
+
+两种方式都只需要把代码推送到 Git 仓库，不需要在本地构建。站点会自动适应部署地址：GitHub Pages 的 `/仓库名/` 子路径和根域名都直接可用，不需要改 `baseUrl`。
+
+### GitHub Pages
+
+1. 在 GitHub 上创建一个仓库（例如 `my_blog`），把项目推送上去。
+2. 打开仓库的 **Settings → Pages**，在 **Build and deployment** 里选择：
+   - Source：`Deploy from a branch`
+   - Branch：`main`，目录：`/ (root)`
+3. 保存后等待一两分钟，访问 `https://你的用户名.github.io/my_blog/`。
+
+之后每次 `git push` 都会自动更新。如果仓库名叫 `你的用户名.github.io`，站点会直接部署在根路径上，同样不需要改任何配置。
+
+### EdgeOne Pages
+
+1. 登录腾讯云控制台，进入 EdgeOne Pages（官方文档现在的标题叫「EdgeOne Makers」）。
+2. 新建项目，选择「导入 Git 仓库」，授权并选择存放博客的仓库（支持 GitHub、GitLab、Gitee 等）。
+3. 填写构建配置：**根目录** `./`、**输出目录** `/`（都是默认值）、**构建命令**留空 —— 本项目没有构建步骤。如果界面要求必须填写，可以填一个空操作，例如 `echo ok`。
+4. 选择加速区域，点击「开始部署」。之后每次 push 都会自动部署。
+
+界面上的文字可能和这里略有出入，以官方文档为准：
+[导入 Git 仓库](https://pages.edgeone.ai/zh/document/importing-a-git-repository) ·
+[构建流程与设置指南](https://pages.edgeone.ai/zh/document/build-guide)
+
+## 自定义样式
+
+- **换配色、字体、圆角、间距**：改 `css/style.css` 顶部 `:root` 里的变量。深色模式的变量在紧随其后的 `@media (prefers-color-scheme: dark)` 里，两套主题互不影响。
+- **文章正文的排版**：`css/article.css`。
+- **屏幕断点**（侧栏何时出现、导航何时折叠）：`css/responsive.css`。
+
+字体全部使用系统自带的字体，不请求任何外部字体文件，所以在任何网络环境下都能正常显示。
+
+## 第三方库
+
+`assets/lib/` 里是两个开源库的本地副本，站点不会向任何第三方域名发请求：
+
+| 文件 | 版本 | 许可证 | 用途 |
+| --- | --- | --- | --- |
+| `marked.umd.js` | marked 18.3.0 | MIT | 把 Markdown 渲染成 HTML |
+| `highlight.min.js` | highlight.js 11.12.0 | BSD-3-Clause | 代码语法高亮 |
+| `github-dark.min.css` | highlight.js 的 GitHub Dark 主题 | BSD-3-Clause | 代码块的配色 |
+
+要升级时，从 [marked](https://github.com/markedjs/marked/releases)（取 `lib/marked.umd.js`）和 [highlight.js cdn-release](https://github.com/highlightjs/cdn-release/releases)（取 `build/highlight.min.js` 和 `build/styles/github-dark.min.css`）下载新版本，覆盖同名文件即可。
+
+## 常见问题
+
+**文章打不开，提示「内容加载失败」**
+如果是直接双击打开的 `index.html`，请改用本地服务器（见「本地预览」）。否则检查 `posts/` 下是否有和 `slug` 同名的 `.md` 文件。
+
+**新文章没有出现在列表里**
+检查 `js/config.js` 的 `posts` 数组里是否登记了这篇文章、`slug` 和文件名是否一致、是否写了 `published: false`。线上站点还需要等待部署完成，并强制刷新（`Ctrl + Shift + R`）清掉浏览器缓存。
+
+**图片不显示**
+图片路径是相对于 Markdown 文件写的。放在 `posts/images/` 下的图片要写成 `![说明](images/xxx.jpg)`。
+
+**关于搜索引擎收录**
+页面内容由浏览器渲染，不执行 JavaScript 的爬虫只能看到导航栏和页脚。个人博客一般问题不大；如果很在意 SEO，可以考虑改用构建型的静态站点生成器（如 Hexo、Hugo）。

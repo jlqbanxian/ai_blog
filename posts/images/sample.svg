@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="480" viewBox="0 0 1200 480" role="img" aria-label="示例图片">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1e36"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="480" fill="url(#bg)"/>
+  <circle cx="1040" cy="60" r="180" fill="#ffffff" opacity="0.06"/>
+  <circle cx="150" cy="440" r="140" fill="#ffffff" opacity="0.05"/>
+  <g fill="none" stroke="#93c5fd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate(450 45) scale(3)">
+    <path d="M26 74l6-20 34-34a7 7 0 0 1 10 0l4 4a7 7 0 0 1 0 10l-34 34z"/>
+    <path d="M60 26l14 14"/>
+  </g>
+  <text x="600" y="372" text-anchor="middle" fill="#ffffff" font-size="28" font-family="-apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif">示例图片 · posts/images/sample.svg</text>
+</svg>
