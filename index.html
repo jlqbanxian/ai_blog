@@ -18,7 +18,13 @@
   <meta property="og:description" content="Chenpi 的个人博客，记录技术、生活与思考。">
   <meta property="og:url" content="https://jlqbanxian.github.io/ai_blog/">
   <meta property="og:locale" content="zh_CN">
-  <meta name="twitter:card" content="summary">
+  <!-- 分享卡片用的图：1200x630，由 assets/images 里的照片生成（js 不运行也读得到，所以写成完整地址） -->
+  <meta property="og:image" content="https://jlqbanxian.github.io/ai_blog/assets/images/share-card.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Chenpi 的博客">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://jlqbanxian.github.io/ai_blog/assets/images/share-card.jpg">
   <meta name="twitter:title" content="Chenpi 的博客">
   <meta name="twitter:description" content="Chenpi 的个人博客，记录技术、生活与思考。">
   <script type="application/ld+json">
@@ -53,6 +59,10 @@
     整站只有一个 HTML 文件：导航栏和页脚固定不变，中间的 <main id="app"> 由 js/renderer.js 按地址渲染。
     站点名称、标语、作者等信息在 js/config.js 里修改，启动时会自动填进带 data-site 属性的元素。
   -->
+  <!-- 字体文件和站点放在一起：提前加载，文字第一次画出来就是最终的字形 -->
+  <link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/jetbrains-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+
   <link rel="stylesheet" href="assets/lib/github-dark.min.css">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/article.css">

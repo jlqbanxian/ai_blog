@@ -408,6 +408,67 @@ const Blog = (() => {
 
   /* --------------------------------- 首页 ------------------------------- */
 
+  let heroEntered = false; // 首屏的进入动画只在本次打开页面后的第一次渲染时播放
+
+  /** 头像某一档尺寸的地址：大图就是配置里的路径，小图是同目录下把 -512 换成 -256 的那个文件 */
+  function avatarUrl(variant) {
+    const avatar = String(SITE_CONFIG.avatar || '');
+    if (!avatar) return '';
+    return assetUrl(variant === 'small' ? avatar.replace(/-512(\.[a-z0-9]+)$/i, '-256$1') : avatar);
+  }
+
+  /** 首屏介绍：没有筛选条件时显示在文章列表上方。文案来自配置里的 intro，数字自动统计 */
+  function heroTpl(published) {
+    const intro = SITE_CONFIG.intro || {};
+    const headline = String(intro.headline || SITE_CONFIG.bio || '').trim();
+    const detail = String(intro.detail || SITE_CONFIG.description || '').trim();
+    const latest = published[0]; // 已按日期从新到旧排好
+    const oldest = published[published.length - 1];
+    const categoryCount = new Set(published.map((post) => post.category).filter(Boolean)).size;
+    const socials = Array.isArray(SITE_CONFIG.socials)
+      ? SITE_CONFIG.socials.filter((item) => item && item.name && item.url)
+      : [];
+
+    const stats = [`${published.length} 篇文章`];
+    if (categoryCount) stats.push(`${categoryCount} 个分类`);
+    if (oldest && /^\d{4}-\d{2}/.test(String(oldest.date || ''))) {
+      stats.push(`${oldest.date.slice(0, 4)} 年 ${Number(oldest.date.slice(5, 7))} 月起`);
+    }
+
+    const photo = SITE_CONFIG.avatar
+      ? `<figure class="hero-photo">
+          <img src="${escapeHtml(avatarUrl('large'))}"
+            srcset="${escapeHtml(avatarUrl('small'))} 256w, ${escapeHtml(avatarUrl('large'))} 512w"
+            sizes="(max-width: 768px) 112px, 280px"
+            alt="${escapeHtml(SITE_CONFIG.avatarAlt || SITE_CONFIG.author)}"
+            width="512" height="512" decoding="async" fetchpriority="high">
+        </figure>`
+      : '';
+
+    return `
+      <section class="hero${photo ? '' : ' hero--no-photo'}${heroEntered ? '' : ' is-enter'}" aria-labelledby="hero-title">
+        <div class="hero-text">
+          <p class="hero-eyebrow">
+            <span class="hero-name">${escapeHtml(SITE_CONFIG.author)}</span>
+            ${SITE_CONFIG.role ? `<span class="hero-role">${escapeHtml(SITE_CONFIG.role)}</span>` : ''}
+            ${socials.map((item) => {
+              const href = safeUrl(item.url);
+              const external = /^https?:/i.test(href);
+              return `<a class="hero-social" href="${escapeHtml(href)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''}>${escapeHtml(item.name)}<span aria-hidden="true">&nbsp;↗</span></a>`;
+            }).join('')}
+          </p>
+          ${headline ? `<h1 class="hero-title" id="hero-title">${escapeHtml(headline)}</h1>` : '<span id="hero-title"></span>'}
+          ${detail ? `<p class="hero-detail">${escapeHtml(detail)}</p>` : ''}
+          ${stats.length ? `<ul class="hero-stats" aria-label="博客概况">${stats.map((text) => `<li>${escapeHtml(text)}</li>`).join('')}</ul>` : ''}
+          <div class="hero-actions">
+            ${latest ? `<a class="hero-primary" href="#/article/${encodeURIComponent(latest.slug)}">读最新一篇 <span aria-hidden="true">&rarr;</span></a>` : ''}
+            <a class="hero-secondary" href="#/about">关于我</a>
+          </div>
+        </div>
+        ${photo}
+      </section>`;
+  }
+
   function renderHome(query) {
     ++viewToken; // 首页是同步渲染的，也要作废旧文章的异步回调
     stopTocObserver();
@@ -417,14 +478,18 @@ const Blog = (() => {
     const published = getPublishedPosts();
     const posts = filterPosts(published, filters);
     const hasFilter = Boolean(filters.q || filters.tag || filters.category);
+    const hero = hasFilter ? '' : heroTpl(published); // 有筛选条件时结果优先，不放首屏介绍
+    if (hero) heroEntered = true;
+    const headingTag = hero ? 'h2' : 'h1'; // 有首屏时页面的大标题是首屏那一句，列表标题降一级
 
     app.innerHTML = `
       <div class="container">
+        ${hero}
         <div class="home-layout">
           <section class="home-main">
             ${hasFilter ? filterBarTpl(filters) : ''}
             <div class="section-heading">
-              <h1 class="section-heading-title"><span class="section-heading-bar" aria-hidden="true"></span>${escapeHtml(listTitle(filters))} <span class="section-heading-count">(${posts.length})</span></h1>
+              <${headingTag} class="section-heading-title"><span class="section-heading-bar" aria-hidden="true"></span>${escapeHtml(listTitle(filters))} <span class="section-heading-count">(${posts.length})</span></${headingTag}>
             </div>
             ${posts.length ? `<div class="card-list">${posts.map((post) => cardTpl(post, filters)).join('')}</div>` : emptyTpl()}
           </section>
@@ -496,34 +561,13 @@ const Blog = (() => {
       </div>`;
   }
 
+  /** 侧栏：分类和标签。作者的介绍放在首页首屏（heroTpl），这里不再重复一遍 */
   function sidebarTpl(posts, filters) {
     const categories = countBy(posts, (post) => (post.category ? [post.category] : []));
     const tags = countBy(posts, tagsOf);
-    const socials = Array.isArray(SITE_CONFIG.socials) ? SITE_CONFIG.socials.filter((item) => item && item.name && item.url) : [];
-
-    const avatar = SITE_CONFIG.avatar
-      ? `<span class="author-avatar"><img src="${escapeHtml(assetUrl(SITE_CONFIG.avatar))}" alt="${escapeHtml(SITE_CONFIG.author)}" width="64" height="64"></span>`
-      : `<span class="author-avatar" aria-hidden="true">${escapeHtml(Array.from(String(SITE_CONFIG.author || '?'))[0])}</span>`;
 
     return `
       <aside class="sidebar">
-        <div class="sidebar-card author-card">
-          ${avatar}
-          <p class="author-name">${escapeHtml(SITE_CONFIG.author)}</p>
-          ${SITE_CONFIG.role ? `<span class="author-role">${escapeHtml(SITE_CONFIG.role)}</span>` : ''}
-          ${SITE_CONFIG.bio ? `<p class="author-bio">${escapeHtml(SITE_CONFIG.bio)}</p>` : ''}
-          <div class="author-stats">
-            <div class="author-stat"><span class="author-stat-label">文章</span><span class="author-stat-value">${posts.length}</span></div>
-            <div class="author-stat"><span class="author-stat-label">分类</span><span class="author-stat-value">${categories.length}</span></div>
-            <div class="author-stat"><span class="author-stat-label">标签</span><span class="author-stat-value">${tags.length}</span></div>
-          </div>
-          ${socials.length ? `<div class="author-socials">${socials.map((item) => {
-            const href = safeUrl(item.url);
-            const external = /^https?:/i.test(href);
-            return `<a class="social-btn" href="${escapeHtml(href)}"${external ? ' target="_blank" rel="noopener"' : ''}>${escapeHtml(item.name)}</a>`;
-          }).join('')}</div>` : ''}
-        </div>
-
         ${categories.length ? `
           <div class="sidebar-card">
             <h2 class="sidebar-card-title"><span class="sidebar-card-bar amber" aria-hidden="true"></span>分类</h2>
@@ -645,7 +689,10 @@ const Blog = (() => {
         if (token !== viewToken) return;
         app.innerHTML = shellTpl(`
           ${breadcrumbTpl(null, '关于我')}
-          <h1 class="article-title">关于我</h1>
+          <div class="about-head">
+            ${avatarUrl('small') ? `<img class="about-avatar" src="${escapeHtml(avatarUrl('small'))}" alt="${escapeHtml(SITE_CONFIG.avatarAlt || '')}" width="72" height="72" decoding="async">` : ''}
+            <h1 class="article-title">关于我</h1>
+          </div>
           <div class="article-content">${renderMarkdown(markdown)}</div>`);
         addCodeCopyButtons(app);
         enhanceContent(app, '');

@@ -6,8 +6,12 @@
 /* ---------- 平板：加大页面留白 ---------- */
 
 @media (min-width: 768px) {
+  :root {
+    --gutter: 32px;
+  }
+
   .main-content {
-    padding: var(--space-10) var(--space-8);
+    padding: var(--space-10) var(--gutter);
   }
 }
 
@@ -107,8 +111,10 @@
     padding: var(--space-5) var(--space-4);
   }
 
-  .article-content {
-    font-size: 14px;
+  /* 代码块在窄屏上稍微收小，一行能多放下几个字符（正文保持 16px） */
+  .article-content pre code,
+  .article-content pre code.hljs {
+    font-size: 13px;
   }
 
   /* 「返回首页」和面包屑各占一行，避免长标题把路径挤成一个字一行 */
@@ -121,8 +127,59 @@
     padding: var(--space-3) var(--space-4);
   }
 
+  /* 手机上把能点的东西放大到手指点得中的大小（高度尽量做到 44px 左右） */
   .article-toc-link {
-    padding: 10px 12px;
+    padding: 11px 12px;
+    font-size: 0.9375rem;
+  }
+
+  .tag,
+  .card .tag,
+  .article-tags .tag {
+    padding: 12px;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    border-radius: var(--radius-sm);
+  }
+
+  .card-category {
+    padding: 14px 12px;
+    font-size: 0.75rem;
+    line-height: 1.4;
+  }
+
+  .card-meta {
+    gap: var(--space-2);
+  }
+
+  .category-item {
+    padding: 12px var(--space-4);
+  }
+
+  .sidebar-card-title {
+    font-size: 0.8125rem;
+  }
+
+  .back-link {
+    padding: 12px 14px;
+    font-size: 0.8125rem;
+  }
+
+  /* 面包屑里的链接是行内文字：用负外边距把可点范围向上下各撑开，不改变这一行的高度 */
+  .breadcrumb-path a {
+    display: inline-block;
+    margin: -13px 0;
+    padding: 13px 2px;
+  }
+
+  .filter-bar-clear {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .nav-brand-group {
+    min-height: 44px;
   }
 
   /* 上下篇在窄屏改成一列，标题不会被挤成两三个字一行 */
@@ -140,13 +197,86 @@
   }
 
   .footer {
-    padding: var(--space-8) var(--space-4);
+    padding: var(--space-8) var(--gutter);
+  }
+}
+
+/* 手机上的首屏：照片缩小，和作者名并排；标题、说明、数据和操作各占一整行 */
+@media (max-width: 768px) {
+  .hero {
+    grid-template-columns: 112px minmax(0, 1fr);
+    grid-template-areas:
+      "photo eyebrow"
+      "title title"
+      "detail detail"
+      "stats stats"
+      "actions actions";
+    gap: var(--space-3) var(--space-4);
+    align-items: center;
+    padding: var(--space-4) 0 var(--space-6);
+    margin-bottom: var(--space-6);
+  }
+
+  .hero--no-photo {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "eyebrow"
+      "title"
+      "detail"
+      "stats"
+      "actions";
+  }
+
+  /* 文字容器本身不占格子，它的子元素直接参与首屏的网格排布 */
+  .hero-text {
+    display: contents;
+  }
+
+  .hero-photo {
+    grid-area: photo;
+  }
+
+  .hero-photo img {
+    border-radius: var(--radius);
+    box-shadow: none;
+  }
+
+  .hero-eyebrow {
+    grid-area: eyebrow;
+    margin-bottom: 0;
+  }
+
+  .hero-title {
+    grid-area: title;
+    font-size: 1.375rem;
+    line-height: 1.4;
+  }
+
+  .hero-detail {
+    grid-area: detail;
+    margin-top: 0;
+    font-size: 0.9375rem;
+  }
+
+  .hero-stats {
+    grid-area: stats;
+    margin-top: 0;
+  }
+
+  .hero-actions {
+    grid-area: actions;
+    margin-top: var(--space-1);
+  }
+
+  .about-avatar {
+    width: 56px;
+    height: 56px;
   }
 }
 
 @media (max-width: 480px) {
   .nav-container {
-    padding: 0 var(--space-4);
+    padding: 0 var(--gutter);
   }
 
   .nav-brand {
@@ -158,16 +288,31 @@
   }
 
   .main-content {
-    padding: var(--space-5) var(--space-3);
+    padding: var(--space-5) var(--gutter);
   }
 
   .section-heading-title {
-    font-size: var(--text-base);
+    font-size: 1.125rem;
+  }
+
+  .hero:not(.hero--no-photo) {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+
+  .hero-title {
+    font-size: 1.25rem;
   }
 
   .back-to-top {
     right: var(--space-4);
     bottom: var(--space-4);
+  }
+}
+
+/* 很窄的手机（320px 左右）：大标题再收小一点，第二行才不会多折出一个字 */
+@media (max-width: 360px) {
+  .hero-title {
+    font-size: 1.125rem;
   }
 }
 

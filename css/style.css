@@ -15,6 +15,26 @@
    深色模式跟随系统设置自动切换，全部靠下面的变量完成，各组件不需要单独适配。
    ========================================================================== */
 
+/* 字体：只内置拉丁字母和数字用的两个字（一共约 70 KB，和站点放在同一个地方，不请求外部域名），
+   汉字交给系统自带的字体。两套字体都是 SIL OFL 开源授权，许可全文在 assets/fonts/ 里。 */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900; /* 可变字体：一个文件覆盖全部字重 */
+  font-display: swap;
+  src: url("../assets/fonts/inter-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../assets/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* 1. 设计变量
    -------------------------------------------------------------------------- */
 
@@ -71,9 +91,9 @@
   --color-scrollbar-thumb: #cbd5e1;
   --color-scrollbar-thumb-hover: #94a3b8;
 
-  /* 字体：全部使用系统自带字体，不请求任何外部字体文件 */
+  /* 字体：拉丁字母和数字用文件开头声明的本地字体，汉字用系统自带的中文字体 */
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Space Grotesk", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+  --font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
   --font-mono: "JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
 
   /* 字号 */
@@ -98,6 +118,7 @@
   --space-16: 4rem;
 
   /* 布局与圆角 */
+  --gutter: 16px; /* 页面左右边距。导航栏、正文、页脚共用这一个值，三者的边缘才对得齐（768px 以上是 32px） */
   --max-width-wide: 1280px;
   --max-width-narrow: 800px;
   --sidebar-width: 280px;
@@ -288,10 +309,11 @@ img {
 .nav-container {
   display: flex;
   align-items: center;
-  max-width: var(--max-width-wide);
+  /* 宽度 = 正文容器 + 两侧边距：站点名的左边缘、搜索框的右边缘才会和下方正文落在同两条竖线上 */
+  max-width: calc(var(--max-width-wide) + 2 * var(--gutter));
   height: 100%;
   margin: 0 auto;
-  padding: 0 var(--space-6);
+  padding: 0 var(--gutter);
 }
 
 .nav-brand-group {
@@ -387,7 +409,7 @@ img {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-left: var(--space-2);
+  margin-left: auto; /* 主题按钮和搜索框贴到右边，和正文的右边缘对齐 */
 }
 
 .nav-search {
@@ -526,7 +548,7 @@ html:not([data-theme-mode]) .theme-icon-auto {
   /* 正文区至少占满首屏。文章和关于页的正文是异步加载的：占位阶段页脚如果出现在首屏里，
      正文到达后它就会被推走，页面看起来跳一下（布局偏移）。让页脚一开始就在首屏之外。 */
   min-height: calc(100vh - var(--nav-height));
-  padding: var(--space-8) var(--space-4);
+  padding: var(--space-8) var(--gutter);
 }
 
 .container {
@@ -548,6 +570,224 @@ html:not([data-theme-mode]) .theme-icon-auto {
 
 .home-main {
   min-width: 0;
+}
+
+/* 首屏介绍：只出现在没有任何筛选条件的首页上。
+   左边是文字，右边缘和下面的文章列表对齐；右边是照片，宽度和侧边栏相同。
+   所以首屏和它下面的两栏落在同一组竖线上。 */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--sidebar-width);
+  gap: var(--space-8);
+  align-items: center;
+  padding: var(--space-6) 0 var(--space-10);
+  margin-bottom: var(--space-8);
+  border-bottom: 1px solid var(--color-border-light);
+}
+
+.hero--no-photo {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.hero-text {
+  min-width: 0;
+}
+
+.hero-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.hero-name {
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.hero-role {
+  padding: 2px 12px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--color-brand-blue);
+  background: var(--color-accent-soft);
+  border-radius: 999px;
+}
+
+/* 社交链接是文字链：悬停时下划线从左往右画出来。
+   可点范围有 44px 高（手指点得中），上下各用 10px 负外边距抵消，所以这一行的高度不变 */
+.hero-social {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -10px 0 -10px var(--space-2);
+  padding: 0 2px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  background: linear-gradient(currentColor, currentColor) no-repeat 0 calc(100% - 11px) / 0 1px;
+  transition: color 0.2s, background-size 0.25s;
+}
+
+.hero-social:hover {
+  color: var(--color-brand-blue);
+  background-size: 100% 1px;
+}
+
+.hero-title {
+  max-width: 22em;
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 1.125rem + 1.75vw, 2.5rem);
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--color-text-strong);
+  white-space: pre-line; /* 配置里 intro.headline 中的 \n 在这里变成换行，断行位置由写文案的人决定 */
+}
+
+.hero-detail {
+  max-width: 38em;
+  margin-top: var(--space-4);
+  font-size: var(--text-base);
+  line-height: 1.8;
+  color: var(--color-text-secondary);
+}
+
+.hero-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) 0;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  list-style: none;
+}
+
+.hero-stats li {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+/* 数据之间的小圆点是装饰，读屏软件不念 */
+.hero-stats li + li::before {
+  width: 4px;
+  height: 4px;
+  margin: 0 var(--space-3);
+  content: "";
+  background: currentColor;
+  border-radius: 50%;
+  opacity: 0.7;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-6);
+}
+
+/* 主按钮：悬停时上浮 1px，按下时回到原位 */
+.hero-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--color-button-bg);
+  border-radius: var(--radius-sm);
+  transition: transform 0.2s, background-color 0.2s, box-shadow 0.2s;
+}
+
+.hero-primary:hover {
+  background: var(--color-button-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28);
+}
+
+.hero-primary:active {
+  transform: translateY(0);
+  box-shadow: none;
+}
+
+.hero-secondary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-brand-blue);
+  text-decoration: none;
+  background: linear-gradient(currentColor, currentColor) no-repeat 0 calc(100% - 10px) / 0 1px;
+  transition: background-size 0.25s;
+}
+
+.hero-secondary:hover {
+  background-size: 100% 1px;
+}
+
+.hero-photo {
+  min-width: 0;
+  margin: 0;
+}
+
+.hero-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+}
+
+/* 进入动画只在首屏第一次出现时播放一次（js/renderer.js 只在第一次渲染时加上 is-enter） */
+@media (prefers-reduced-motion: no-preference) {
+  .hero.is-enter .hero-text > * {
+    animation: hero-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .hero.is-enter .hero-text > :nth-child(2) { animation-delay: 0.06s; }
+  .hero.is-enter .hero-text > :nth-child(3) { animation-delay: 0.12s; }
+  .hero.is-enter .hero-text > :nth-child(4) { animation-delay: 0.18s; }
+  .hero.is-enter .hero-text > :nth-child(5) { animation-delay: 0.24s; }
+
+  .hero.is-enter .hero-photo {
+    animation: hero-in 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  @keyframes hero-rise {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes hero-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
 }
 
 /* 5. 首页：文章列表
@@ -616,7 +856,7 @@ html:not([data-theme-mode]) .theme-icon-auto {
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  font-size: var(--text-lg);
+  font-size: 1.25rem;
   font-weight: 800;
   line-height: 1.4;
   color: var(--color-text);
@@ -679,14 +919,14 @@ html:not([data-theme-mode]) .theme-icon-auto {
   gap: var(--space-3);
   margin-bottom: var(--space-2);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--color-text-muted);
 }
 
 .card-category {
-  padding: 2px 10px;
+  padding: 3px 10px;
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--color-brand-blue);
   background: var(--color-accent-soft);
@@ -695,7 +935,7 @@ html:not([data-theme-mode]) .theme-icon-auto {
 
 .card-title {
   margin-bottom: var(--space-3);
-  font-size: var(--text-base);
+  font-size: 1.125rem;
   font-weight: 700;
   line-height: 1.5;
   color: var(--color-text-strong);
@@ -713,7 +953,7 @@ html:not([data-theme-mode]) .theme-icon-auto {
 .card-excerpt {
   display: -webkit-box;
   overflow: hidden;
-  font-size: var(--text-sm);
+  font-size: 0.9375rem;
   line-height: 1.7;
   color: var(--color-text-secondary);
   -webkit-box-orient: vertical;
@@ -761,8 +1001,8 @@ html:not([data-theme-mode]) .theme-icon-auto {
 /* 标签胶囊：文章卡片、标签云、文章页底部共用 */
 .tag {
   display: inline-block;
-  padding: 2px 10px;
-  font-size: 11px;
+  padding: 4px 10px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.6;
   color: var(--color-tag-text);
@@ -825,7 +1065,7 @@ html:not([data-theme-mode]) .theme-icon-auto {
   gap: 6px;
   padding-bottom: var(--space-3);
   margin-bottom: var(--space-3);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.1em;
   color: var(--color-text-muted);
@@ -855,107 +1095,6 @@ html:not([data-theme-mode]) .theme-icon-auto {
   background: #10b981;
 }
 
-/* 作者卡片 */
-.author-card {
-  text-align: center;
-}
-
-.author-avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 64px;
-  height: 64px;
-  margin: 0 auto var(--space-3);
-  overflow: hidden;
-  font-family: var(--font-display);
-  font-size: var(--text-2xl);
-  font-weight: 700;
-  color: #ffffff;
-  background: linear-gradient(135deg, #0b1e36, #2563eb);
-  border-radius: 50%;
-}
-
-.author-avatar img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.author-name {
-  font-size: var(--text-lg);
-  font-weight: 700;
-  color: var(--color-text);
-}
-
-.author-role {
-  display: inline-block;
-  margin-top: var(--space-2);
-  padding: 2px 12px;
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--color-brand-blue);
-  background: var(--color-accent-soft);
-  border-radius: 999px;
-}
-
-.author-bio {
-  margin-top: var(--space-3);
-  font-size: var(--text-xs);
-  line-height: 1.7;
-  color: var(--color-text-secondary);
-}
-
-.author-stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-2);
-  padding: var(--space-4) 0;
-  margin-top: var(--space-4);
-  border-top: 1px solid var(--color-border-light);
-  border-bottom: 1px solid var(--color-border-light);
-}
-
-.author-stat-label {
-  display: block;
-  font-size: 11px;
-  color: var(--color-text-muted);
-}
-
-.author-stat-value {
-  font-family: var(--font-mono);
-  font-size: var(--text-base);
-  font-weight: 700;
-  color: var(--color-text-strong);
-}
-
-.author-socials {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2);
-  margin-top: var(--space-4);
-}
-
-.social-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 6px 12px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--color-text-secondary);
-  background: var(--color-surface-2);
-  border-radius: var(--radius-sm);
-  transition: color 0.2s, background-color 0.2s;
-}
-
-.social-btn:hover {
-  color: var(--color-brand-blue);
-  background: var(--color-accent-soft);
-}
-
 /* 分类 */
 .category-list {
   list-style: none;
@@ -966,8 +1105,8 @@ html:not([data-theme-mode]) .theme-icon-auto {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: 6px 10px;
-  font-size: var(--text-sm);
+  padding: 8px 10px;
+  font-size: 0.9375rem;
   color: var(--color-text);
   border-radius: var(--radius-sm);
   transition: color 0.2s, background-color 0.2s;
@@ -988,7 +1127,7 @@ html:not([data-theme-mode]) .theme-icon-auto {
 .category-count {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--color-text-muted);
 }
 
@@ -1093,6 +1232,26 @@ html:not([data-theme-mode]) .theme-icon-auto {
   color: var(--color-border);
 }
 
+/* 关于页：照片和「关于我」并排 */
+.about-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.about-head .article-title {
+  margin-bottom: 0;
+}
+
+.about-avatar {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: var(--radius);
+}
+
 /* 文章目录：由 js/renderer.js 根据正文的 h2 / h3 自动生成 */
 .article-toc {
   margin: var(--space-5) 0;
@@ -1126,8 +1285,8 @@ html:not([data-theme-mode]) .theme-icon-auto {
 
 .article-toc-link {
   display: block;
-  padding: 4px 8px;
-  font-size: var(--text-sm);
+  padding: 5px 8px;
+  font-size: 0.9375rem;
   line-height: 1.5;
   color: var(--color-text-secondary);
   border-left: 2px solid transparent;
@@ -1339,7 +1498,7 @@ html:not([data-theme-mode]) .theme-icon-auto {
 
 .footer {
   margin-top: var(--space-12);
-  padding: var(--space-8) var(--space-6);
+  padding: var(--space-8) var(--gutter);
   font-size: var(--text-xs);
   text-align: center;
   color-scheme: dark;

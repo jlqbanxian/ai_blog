@@ -18,6 +18,7 @@
 - 草稿（不出现在列表里，但可以通过地址预览、且不会被搜索引擎收录）、404 页面、加载失败重试
 - 返回列表时记住刚才的滚动位置
 - 站点级分享卡片（Open Graph / Twitter Card）、`robots.txt`、`sitemap.xml`、静态 `404.html`
+- 首页首屏介绍：一张照片、一句大标题、文章统计和一个主操作，文案在 `js/config.js` 的 `intro` 里改；手机上缩成小图，和作者名并排
 
 ## 目录结构
 
@@ -107,9 +108,11 @@ npx serve .
 | `title` | 站点名称：导航栏、页脚、浏览器标签页 |
 | `tagline` | 一句话标语，显示在站点名称下方和页脚。留空则不显示 |
 | `description` | 站点描述，给搜索引擎看的 |
-| `author` / `role` / `bio` | 作者名、身份标签、简介：显示在侧栏作者卡片里 |
-| `avatar` | 头像图片路径，例如 `assets/avatar.png`。留空则显示作者名的第一个字 |
-| `socials` | 社交链接数组，不需要就留 `[]` |
+| `author` / `role` | 作者名、身份标签：显示在首页首屏和文章页 |
+| `avatar` / `avatarAlt` | 照片的路径和文字描述：显示在首页首屏右侧和关于页标题旁。留空则首页首屏只显示文字 |
+| `intro` | 首页首屏的大标题（`headline`）和说明（`detail`）。文章数、分类数和起始月份自动统计 |
+| `bio` | 作者简介。`intro.headline` 留空时用它当首屏大标题 |
+| `socials` | 社交链接数组，显示在首页首屏作者名的右边。不需要就留 `[]` |
 | `footerText` | 页脚的版权说明，留空则使用默认文案 |
 
 浏览器标签页上的图标（favicon）是 `index.html` 里 `<link rel="icon">` 的一张内嵌 SVG，想换的话把那一行改成自己的图标路径即可。
@@ -147,11 +150,12 @@ npx serve .
 
 - **换配色、字体、圆角、间距**：改 `css/style.css` 顶部 `:root` 里的变量。深色模式的变量在紧随其后的 `:root[data-theme="dark"]` 里，两套主题互不影响。
 - **文章正文的排版**：`css/article.css`。正文在深色主题下的变量在该文件顶部的 `:root[data-theme="dark"] .article-content` 里。
+- **换首页的照片**：替换 `assets/images/avatar-512.jpg`（正方形，512×512）和 `avatar-256.jpg`（256×256，给手机和关于页用）。分享卡片 `share-card.jpg` 是 1200×630 的图，要一起换。
 - **屏幕断点**（侧栏何时出现、导航何时折叠）：`css/responsive.css`。
 
 主题的选择顺序是「跟随系统 / 浅色 / 深色」，由导航栏右侧的按钮循环切换。`index.html` 的 `<head>` 里有一小段脚本，会在样式表加载前根据 `localStorage` 里的 `chenpi-blog-theme` 和系统设置决定 `data-theme`，避免页面闪一下再变色。清掉这个键就会回到跟随系统。
 
-字体全部使用系统自带的字体，不请求任何外部字体文件，所以在任何网络环境下都能正常显示。
+汉字用系统自带的字体。拉丁字母和数字用放在 `assets/fonts/` 里的两个字体文件（Inter 和 JetBrains Mono，都只含拉丁字符，一共约 70 KB）。站点不向任何外部域名发请求，在任何网络环境下都能正常显示。
 
 ## 第三方库
 
@@ -164,6 +168,15 @@ npx serve .
 | `github-dark.min.css` | highlight.js 的 GitHub Dark 主题 | BSD-3-Clause | 代码块的配色 |
 
 要升级时，从 [marked](https://github.com/markedjs/marked/releases)（取 `lib/marked.umd.js`）和 [highlight.js cdn-release](https://github.com/highlightjs/cdn-release/releases)（取 `build/highlight.min.js` 和 `build/styles/github-dark.min.css`）下载新版本，覆盖同名文件即可。
+
+`assets/fonts/` 里是两个字体的拉丁字符子集，都是 SIL Open Font License 授权（许可全文在同目录）：
+
+| 文件 | 来源 | 用途 |
+| --- | --- | --- |
+| `inter-latin-wght-normal.woff2` | Inter（可变字体，48 KB） | 界面和正文里的拉丁字母、数字 |
+| `jetbrains-mono-latin-400-normal.woff2` | JetBrains Mono（21 KB） | 代码块、日期 |
+
+汉字不在字体文件里，由访客系统自带的中文字体显示（Windows 上是微软雅黑，macOS 和 iOS 上是苹方）。不想要这两个文件的话，删掉它们和 `css/style.css` 开头的两段 `@font-face` 即可，会自动退回到系统字体。
 
 ## 常见问题
 
