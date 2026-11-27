@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  本站使用 hash 路由（#/article/xxx），所有文章共用同一个 HTML 地址，
+  搜索引擎无法把它们当成独立页面收录，所以站点地图里只列首页。
+  以后如果改成真实路径路由，再把每篇文章的地址加进来。
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://jlqbanxian.github.io/ai_blog/</loc>
+    <lastmod>2026-11-26</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>

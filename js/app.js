@@ -4,9 +4,12 @@
 (() => {
   const app = document.getElementById('app');
   const searchInput = document.getElementById('searchInput');
+  const searchInputMobile = document.getElementById('searchInputMobile');
   const navMenu = document.getElementById('navMenu');
   const mobileToggle = document.getElementById('mobileToggle');
   const backToTop = document.getElementById('backToTop');
+  const themeToggle = document.getElementById('themeToggle');
+  const skipLink = document.getElementById('skipLink');
   const SEARCH_DELAY = 150; // 停止输入片刻后再搜索，不必每敲一个字就重新渲染一次列表
 
   /* ------------------------------ 启动自检 ------------------------------ */
@@ -63,6 +66,60 @@
     document.getElementById('footerYear').textContent = new Date().getFullYear();
   }
 
+  /* -------------------------------- 主题 -------------------------------- */
+
+  const THEME_KEY = 'chenpi-blog-theme';
+  const THEME_MODES = ['auto', 'light', 'dark'];
+  const THEME_LABELS = { auto: '跟随系统', light: '浅色', dark: '深色' };
+
+  function currentThemeMode() {
+    const mode = document.documentElement.getAttribute('data-theme-mode');
+    return THEME_MODES.includes(mode) ? mode : 'auto';
+  }
+
+  function resolvedTheme(mode) {
+    if (mode === 'light' || mode === 'dark') return mode;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+
+  /** 应用主题并记住选择。auto 不写 localStorage，下次打开继续跟随系统 */
+  function applyTheme(mode) {
+    const resolved = resolvedTheme(mode);
+    document.documentElement.setAttribute('data-theme', resolved);
+    document.documentElement.setAttribute('data-theme-mode', mode);
+
+    try {
+      if (mode === 'auto') localStorage.removeItem(THEME_KEY);
+      else localStorage.setItem(THEME_KEY, mode);
+    } catch (error) { /* 隐私模式下写不了，忽略即可 */ }
+
+    if (themeToggle) {
+      const next = THEME_MODES[(THEME_MODES.indexOf(mode) + 1) % THEME_MODES.length];
+      themeToggle.setAttribute('aria-label', `主题：${THEME_LABELS[mode]}。点击切换为${THEME_LABELS[next]}`);
+      themeToggle.setAttribute('title', `主题：${THEME_LABELS[mode]}（点击切换）`);
+    }
+
+    // 浏览器地址栏 / 状态栏颜色跟着主题走
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+      meta.setAttribute('content', resolved === 'dark' ? '#0f172a' : '#f5f7fb');
+    });
+  }
+
+  if (themeToggle) {
+    themeToggle.addEventListener('click', () => {
+      const mode = currentThemeMode();
+      applyTheme(THEME_MODES[(THEME_MODES.indexOf(mode) + 1) % THEME_MODES.length]);
+    });
+    applyTheme(currentThemeMode()); // 补上按钮文案和 theme-color
+  }
+
+  const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+  const onSystemThemeChange = () => {
+    if (currentThemeMode() === 'auto') applyTheme('auto');
+  };
+  if (typeof systemTheme.addEventListener === 'function') systemTheme.addEventListener('change', onSystemThemeChange);
+  else if (typeof systemTheme.addListener === 'function') systemTheme.addListener(onSystemThemeChange);
+
   /* -------------------------------- 路由 -------------------------------- */
 
   Router.add(/^\/$/, (params, query) => Blog.renderHome(query));
@@ -80,11 +137,11 @@
       else link.removeAttribute('aria-current');
     });
 
-    setMobileMenu(false);
-
     // 搜索框始终反映当前页面的搜索条件（比如按「后退」回到搜索结果页时）
     const keyword = path === '/' ? String(query.q || '').trim() : '';
-    if (searchInput.value.trim() !== keyword) searchInput.value = keyword;
+    [searchInput, searchInputMobile].forEach((input) => {
+      if (input && input.value.trim() !== keyword) input.value = keyword;
+    });
 
     updateBackToTop();
   });
@@ -102,15 +159,25 @@
   }
 
   let searchTimer = 0;
-  searchInput.addEventListener('input', () => {
-    window.clearTimeout(searchTimer);
-    searchTimer = window.setTimeout(() => applySearch(searchInput.value), SEARCH_DELAY);
-  });
-  searchInput.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter') return;
-    window.clearTimeout(searchTimer);
-    applySearch(searchInput.value);
-    event.preventDefault();
+  [searchInput, searchInputMobile].forEach((input) => {
+    if (!input) return;
+
+    input.addEventListener('input', () => {
+      window.clearTimeout(searchTimer);
+      const value = input.value;
+      searchTimer = window.setTimeout(() => applySearch(value), SEARCH_DELAY);
+    });
+
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      window.clearTimeout(searchTimer);
+      applySearch(input.value);
+      if (input === searchInputMobile) {
+        setMobileMenu(false);
+        input.blur();
+      }
+      event.preventDefault();
+    });
   });
 
   /* ------------------------------ 移动端菜单 ----------------------------- */
@@ -122,6 +189,11 @@
   }
 
   mobileToggle.addEventListener('click', () => setMobileMenu(!navMenu.classList.contains('open')));
+
+  // 点了菜单里的导航链接就收起菜单（搜索输入导致的路由变化不会收起）
+  navMenu.querySelectorAll('a.nav-link').forEach((link) => {
+    link.addEventListener('click', () => setMobileMenu(false));
+  });
 
   document.addEventListener('click', (event) => {
     if (event.target instanceof Element && !event.target.closest('.navbar')) setMobileMenu(false);
@@ -145,14 +217,97 @@
   window.addEventListener('scroll', updateBackToTop, { passive: true });
   backToTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
-  /* ---------------------------- 加载失败后的重试 ------------------------- */
+  /* ------------------------------ 正文交互 ------------------------------- */
+
+  function prefersReducedMotion() {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function scrollBehavior() {
+    return prefersReducedMotion() ? 'auto' : 'smooth';
+  }
+
+  function fallbackCopy(text) {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.top = '-9999px';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (error) { ok = false; }
+    textarea.remove();
+    return ok;
+  }
+
+  async function copyCode(button) {
+    const pre = button.closest('pre');
+    const code = pre ? pre.querySelector('code') : null;
+    if (!code) return;
+
+    const text = code.innerText;
+    let ok = false;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      } else {
+        ok = fallbackCopy(text);
+      }
+    } catch (error) {
+      ok = fallbackCopy(text);
+    }
+
+    button.textContent = ok ? '已复制' : '复制失败';
+    // 读屏软件念的是 aria-label 而不是按钮文字，结果要写在这里才会被读出来
+    button.setAttribute('aria-label', ok ? '代码已复制' : '复制失败，请手动选择代码');
+    button.classList.toggle('is-copied', ok);
+    window.setTimeout(() => {
+      button.textContent = '复制';
+      button.setAttribute('aria-label', '复制代码');
+      button.classList.remove('is-copied');
+    }, 1600);
+  }
+
+  /** 目录跳转：不能用 #标题，否则会把 hash 路由带到不存在的页面 */
+  function jumpToHeading(link) {
+    const target = document.getElementById(link.dataset.tocTarget);
+    if (!target) return;
+    target.setAttribute('tabindex', '-1');
+    target.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+    target.focus({ preventScroll: true });
+  }
 
   app.addEventListener('click', (event) => {
-    const button = event.target instanceof Element ? event.target.closest('[data-action]') : null;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+
+    const tocLink = target.closest('[data-toc-target]');
+    if (tocLink) {
+      event.preventDefault();
+      jumpToHeading(tocLink);
+      return;
+    }
+
+    const button = target.closest('[data-action]');
     if (!button) return;
-    if (button.dataset.action === 'retry-article') Blog.renderArticle(button.dataset.slug);
-    if (button.dataset.action === 'retry-about') Blog.renderAbout();
+    const action = button.dataset.action;
+    if (action === 'retry-article') Blog.renderArticle(button.dataset.slug);
+    if (action === 'retry-about') Blog.renderAbout();
+    if (action === 'copy-code') copyCode(button);
   });
+
+  /* ------------------------------ 跳到正文 ------------------------------- */
+
+  if (skipLink) {
+    skipLink.addEventListener('click', () => {
+      app.setAttribute('tabindex', '-1');
+      // 只移动焦点，不滚动：<main> 紧跟在吸顶导航栏后面，把它滚到视口顶端反而会让页面无故下移
+      app.focus({ preventScroll: true });
+    });
+  }
 
   /* -------------------------------- 启动 -------------------------------- */
 

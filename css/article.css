@@ -16,13 +16,11 @@
   overflow-wrap: anywhere; /* 很长的英文、网址、行内代码自动折行，不会把页面撑出横向滚动条 */
 }
 
-@media (prefers-color-scheme: dark) {
-  .article-content {
-    --color-body: #cbd5e1;
-    --color-link-underline: rgba(96, 165, 250, 0.4);
-    --color-quote-bg: rgba(37, 99, 235, 0.1);
-    --color-mark-bg: rgba(250, 204, 21, 0.3);
-  }
+:root[data-theme="dark"] .article-content {
+  --color-body: #cbd5e1;
+  --color-link-underline: rgba(96, 165, 250, 0.4);
+  --color-quote-bg: rgba(37, 99, 235, 0.1);
+  --color-mark-bg: rgba(250, 204, 21, 0.3);
 }
 
 /* 段落
@@ -55,6 +53,8 @@
   font-weight: 800;
   line-height: 1.4;
   color: var(--color-text-strong);
+  /* 目录跳转时给吸顶导航栏留出空间 */
+  scroll-margin-top: calc(var(--nav-height) + var(--space-4));
 }
 
 .article-content h1 {
@@ -156,6 +156,7 @@
 
 /* 代码块：深色的终端风格 */
 .article-content pre {
+  position: relative;
   margin: 1.5rem 0;
   overflow: hidden;
   border: 1px solid var(--color-code-block-border);
@@ -203,6 +204,55 @@
 
 .article-content pre code::-webkit-scrollbar-thumb:hover {
   background: #475569;
+}
+
+/* 「复制」按钮：默认淡出，悬停或键盘聚焦时出现 */
+.code-copy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  padding: 4px 10px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  color: #cbd5e1;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: var(--radius-sm);
+  opacity: 0;
+  transition: opacity 0.2s, color 0.2s, background-color 0.2s, border-color 0.2s;
+}
+
+.article-content pre:hover .code-copy,
+.code-copy:focus-visible {
+  opacity: 1;
+}
+
+.code-copy:hover {
+  color: #ffffff;
+  background: #334155;
+}
+
+.code-copy.is-copied {
+  color: #86efac;
+  border-color: #166534;
+}
+
+/* 触屏设备没有悬停，按钮常驻显示。这时在代码块顶部留出一行专门放它，
+   免得盖住第一行代码的末尾；按钮本身也要有手指点得中的大小 */
+@media (hover: none) {
+  .article-content pre {
+    padding-top: 52px;
+    background: var(--color-code-block-bg);
+  }
+
+  .code-copy {
+    top: 4px;
+    min-width: 44px;
+    min-height: 44px;
+    opacity: 0.9;
+  }
 }
 
 /* 列表

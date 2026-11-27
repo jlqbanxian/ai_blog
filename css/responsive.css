@@ -42,6 +42,21 @@
     display: none;
   }
 
+  /* 导航栏放不下的搜索框改到展开的菜单里 */
+  .nav-mobile-search {
+    display: block;
+  }
+
+  .nav-mobile-search .nav-search-input {
+    min-height: 44px;
+  }
+
+  /* 触屏上给主题按钮足够的点击面积 */
+  .theme-toggle {
+    width: 44px;
+    height: 44px;
+  }
+
   .nav-actions {
     margin-left: auto;
   }
@@ -102,6 +117,24 @@
     align-items: flex-start;
   }
 
+  .article-toc {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .article-toc-link {
+    padding: 10px 12px;
+  }
+
+  /* 上下篇在窄屏改成一列，标题不会被挤成两三个字一行 */
+  .post-nav {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .post-nav-next {
+    align-items: flex-start;
+    text-align: left;
+  }
+
   .state-block {
     padding: var(--space-10) var(--space-2);
   }
@@ -146,7 +179,11 @@
   .back-to-top,
   .sidebar,
   .filter-bar,
-  .article-breadcrumb {
+  .article-breadcrumb,
+  .article-toc,
+  .post-nav,
+  .code-copy,
+  .skip-link {
     display: none !important;
   }
 

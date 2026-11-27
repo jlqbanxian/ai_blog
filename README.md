@@ -1,4 +1,6 @@
-# 我的博客
+# Chenpi 的博客
+
+线上地址：<https://jlqbanxian.github.io/ai_blog/>
 
 一个纯 HTML + CSS + JavaScript 的个人博客：没有构建步骤，没有框架，不依赖任何 CDN。
 文章用 Markdown 写，站点信息和文章索引都集中在 `js/config.js` 里，可以直接部署到 GitHub Pages 或 EdgeOne Pages。
@@ -6,28 +8,35 @@
 ## 功能
 
 - **文章列表、文章详情、关于页面**
-- 搜索，以及按标签、分类筛选（三者可以叠加）
-- Markdown 渲染、代码语法高亮、图片懒加载
-- 深色模式（跟随系统设置）
-- 移动端适配：折叠菜单、侧栏自动排到列表下方
-- 草稿（不出现在列表里，但可以通过地址预览）、404 页面、加载失败重试
+- 搜索（标题、摘要、分类、标签，以及后台索引好的正文），并且可以和标签、分类筛选叠加
+- Markdown 渲染、代码语法高亮、图片懒加载、代码块一键复制
+- **文章目录**：根据正文的二级、三级标题自动生成，滚动时高亮当前小节
+- **上一篇 / 下一篇**：在文章底部按日期顺序跳转
+- **主题切换**：跟随系统 / 浅色 / 深色三态循环，选择记在浏览器里
+- 移动端适配：折叠菜单（菜单里带搜索框）、侧栏自动排到列表下方
+- 无障碍：跳到正文链接、搜索/筛选结果播报、换页后焦点移到标题、符合对比度的文字颜色
+- 草稿（不出现在列表里，但可以通过地址预览、且不会被搜索引擎收录）、404 页面、加载失败重试
 - 返回列表时记住刚才的滚动位置
+- 站点级分享卡片（Open Graph / Twitter Card）、`robots.txt`、`sitemap.xml`、静态 `404.html`
 
 ## 目录结构
 
 ```
 .
 ├── index.html            整站唯一的 HTML 文件：导航栏 + 页脚，中间内容由 JS 渲染
+├── 404.html              GitHub Pages 找不到路径时显示的静态页面
 ├── about.md              「关于」页面的内容
+├── robots.txt            搜索引擎抓取规则
+├── sitemap.xml           站点地图（hash 路由下只列首页，原因见文件内注释）
 ├── css/
 │   ├── style.css         设计变量（配色、字体、间距）、导航栏、首页、侧边栏、页脚
-│   ├── article.css       文章正文的排版
+│   ├── article.css       文章正文的排版、代码块与复制按钮
 │   └── responsive.css    不同屏幕尺寸的适配、打印样式
 ├── js/
 │   ├── config.js         ★ 站点配置：站点信息 + 文章索引（日常只改这个）
 │   ├── router.js         hash 路由（#/、#/article/xxx、#/about）
-│   ├── renderer.js       各页面的渲染
-│   └── app.js            启动入口、搜索框、移动端菜单等交互
+│   ├── renderer.js       各页面的渲染、目录、上下篇、全文搜索索引
+│   └── app.js            启动入口、主题切换、搜索框、移动端菜单等交互
 ├── posts/                文章正文（Markdown）
 │   └── images/           文章里用到的图片
 ├── assets/lib/           第三方库的本地副本：marked、highlight.js
@@ -82,9 +91,11 @@ npx serve .
 几条约定：
 
 - **正文从二级标题（`##`）开始写**，不要写一级标题 —— 标题由配置里的 `title` 生成。
-- **图片**放在 `posts/images/` 下，用相对于 Markdown 文件的路径引用：`![说明](images/photo.jpg)`。
+- **正文里的 `##` 和 `###` 会自动生成文章目录**，并成为目录里可点击的条目；想取消某篇的目录，让它少于两个这样的小标题即可。
+- **图片**放在 `posts/images/` 下，用相对于 Markdown 文件的路径引用：`![说明](images/photo.jpg)`。写成 `/images/photo.jpg` 这类站内根路径也可以，会自动补上 GitHub Pages 的仓库子目录。
 - **单个换行就会换行显示**，不需要在行尾留两个空格（如果不想要这个效果，把 `js/app.js` 里的 `breaks: true` 改成 `false`）。
-- **草稿**（`published: false`）不会出现在列表、分类和标签里，但在地址栏输入 `#/article/文件名` 可以直接打开预览。注意静态托管没有权限控制，草稿文件本身是公开的，只是别人不知道地址。
+- **全文搜索**：首页空闲时会自动读取所有已发布文章的正文建立索引，不需要手动维护。搜索刚打开时可能先只匹配标题/摘要，索引就绪后结果会自动补齐。
+- **草稿**（`published: false`）不会出现在列表、分类和标签里，但在地址栏输入 `#/article/文件名` 可以直接打开预览；草稿页面会带 `noindex`，不会被搜索引擎收录。注意静态托管没有权限控制，草稿文件本身是公开的，只是别人不知道地址。
 - 文件请保存为 **UTF-8 编码**。
 
 ## 修改站点信息
@@ -109,13 +120,17 @@ npx serve .
 
 ### GitHub Pages
 
-1. 在 GitHub 上创建一个仓库（例如 `my_blog`），把项目推送上去。
+线上站点就是按这个方式部署的，仓库为 `ai_blog`，分支为 `master`。
+
+1. 在 GitHub 上创建仓库 `ai_blog`，把项目推送上去。
 2. 打开仓库的 **Settings → Pages**，在 **Build and deployment** 里选择：
    - Source：`Deploy from a branch`
-   - Branch：`main`，目录：`/ (root)`
-3. 保存后等待一两分钟，访问 `https://你的用户名.github.io/my_blog/`。
+   - Branch：`master`，目录：`/ (root)`
+3. 保存后等待一两分钟，访问 <https://jlqbanxian.github.io/ai_blog/>。
 
 之后每次 `git push` 都会自动更新。如果仓库名叫 `你的用户名.github.io`，站点会直接部署在根路径上，同样不需要改任何配置。
+
+`.nojekyll` 必须一起提交（仓库里已有这个文件），否则 GitHub Pages 会先跑一遍 Jekyll。`robots.txt` 和 `sitemap.xml` 里写死了 `https://jlqbanxian.github.io/ai_blog/`；以后换成自定义域名时记得同步修改这两处和 `index.html` 里的 canonical / Open Graph 地址。
 
 ### EdgeOne Pages
 
@@ -130,9 +145,11 @@ npx serve .
 
 ## 自定义样式
 
-- **换配色、字体、圆角、间距**：改 `css/style.css` 顶部 `:root` 里的变量。深色模式的变量在紧随其后的 `@media (prefers-color-scheme: dark)` 里，两套主题互不影响。
-- **文章正文的排版**：`css/article.css`。
+- **换配色、字体、圆角、间距**：改 `css/style.css` 顶部 `:root` 里的变量。深色模式的变量在紧随其后的 `:root[data-theme="dark"]` 里，两套主题互不影响。
+- **文章正文的排版**：`css/article.css`。正文在深色主题下的变量在该文件顶部的 `:root[data-theme="dark"] .article-content` 里。
 - **屏幕断点**（侧栏何时出现、导航何时折叠）：`css/responsive.css`。
+
+主题的选择顺序是「跟随系统 / 浅色 / 深色」，由导航栏右侧的按钮循环切换。`index.html` 的 `<head>` 里有一小段脚本，会在样式表加载前根据 `localStorage` 里的 `chenpi-blog-theme` 和系统设置决定 `data-theme`，避免页面闪一下再变色。清掉这个键就会回到跟随系统。
 
 字体全部使用系统自带的字体，不请求任何外部字体文件，所以在任何网络环境下都能正常显示。
 
@@ -157,7 +174,16 @@ npx serve .
 检查 `js/config.js` 的 `posts` 数组里是否登记了这篇文章、`slug` 和文件名是否一致、是否写了 `published: false`。线上站点还需要等待部署完成，并强制刷新（`Ctrl + Shift + R`）清掉浏览器缓存。
 
 **图片不显示**
-图片路径是相对于 Markdown 文件写的。放在 `posts/images/` 下的图片要写成 `![说明](images/xxx.jpg)`。
+图片路径是相对于 Markdown 文件写的。放在 `posts/images/` 下的图片要写成 `![说明](images/xxx.jpg)`。写成 `/images/xxx.jpg` 也会自动加上部署子目录。
+
+**文章目录没有出现**
+目录需要正文里至少有两个 `##` 或 `###` 标题。只有一个（或没有）时，目录会自动隐藏。
+
+**搜索结果里没有正文命中的文章**
+全文索引在首页空闲时后台建立，也可以直接开始输入关键词触发。等一两秒，结果会自动补齐；如果某篇文章文件读取失败，它仍然能按标题、摘要、标签被搜到。
+
+**主题切换按钮在哪**
+导航栏右侧，浅色 / 深色 / 跟随系统三态循环。选择会保存在浏览器的 `localStorage`（键名 `chenpi-blog-theme`），清除后恢复跟随系统。
 
 **关于搜索引擎收录**
-页面内容由浏览器渲染，不执行 JavaScript 的爬虫只能看到导航栏和页脚。个人博客一般问题不大；如果很在意 SEO，可以考虑改用构建型的静态站点生成器（如 Hexo、Hugo）。
+页面内容由浏览器渲染，不执行 JavaScript 的爬虫只能看到首页的静态信息。现在已补上站点级 Open Graph / Twitter Card、`robots.txt`、`sitemap.xml` 和静态 `404.html`，但 hash 路由下所有文章共用同一个 URL，单篇文章仍然无法被单独收录，分享链接也不会显示文章标题。个人博客一般问题不大；如果很在意 SEO，需要改成真实路径路由并在部署时预渲染（如 Hexo、Hugo），这会引入构建步骤。

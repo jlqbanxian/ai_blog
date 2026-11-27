@@ -1,4 +1,4 @@
-你好，我是**你的名字**。白天写代码，晚上读书，偶尔折腾一些没用但有趣的小东西。
+你好，我是**Chenpi**。白天写代码，晚上读书，偶尔折腾一些没用但有趣的小东西。
 
 ## 关于这个博客
 
@@ -12,7 +12,6 @@
 
 ## 你可以在这些地方找到我
 
-- GitHub：[@your-name](https://github.com/your-name)
-- 邮箱：[you@example.com](mailto:you@example.com)
+- GitHub：[@jlqbanxian](https://github.com/jlqbanxian)
 
 如果你对某篇文章有想法，欢迎通过上面的方式联系我。

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>页面未找到 - Chenpi 的博客</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f7fb;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --text-secondary: #526173;
+      --border: #e2e8f0;
+      --blue: #2563eb;
+      --blue-hover: #1d4ed8;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --bg: #0f172a;
+        --surface: #1e293b;
+        --text: #f1f5f9;
+        --text-secondary: #a8b6c9;
+        --border: #334155;
+        --blue: #2563eb;
+        --blue-hover: #1d4ed8;
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      line-height: 1.6;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    .page {
+      width: 100%;
+      max-width: 520px;
+      padding: 48px 32px;
+      text-align: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+
+    .code {
+      margin: 0 0 8px;
+      font-family: Consolas, Menlo, monospace;
+      font-size: 72px;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--border);
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      font-size: 22px;
+      line-height: 1.4;
+    }
+
+    .desc {
+      margin: 0 0 28px;
+      font-size: 14px;
+      color: var(--text-secondary);
+    }
+
+    .btn {
+      display: inline-block;
+      padding: 10px 20px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #ffffff;
+      text-decoration: none;
+      background: var(--blue);
+      border-radius: 8px;
+      transition: background-color 0.2s;
+    }
+
+    .btn:hover { background: var(--blue-hover); }
+
+    .hint {
+      margin: 18px 0 0;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .btn { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <p class="code" aria-hidden="true">404</p>
+    <h1>页面未找到</h1>
+    <p class="desc">这个地址不存在，可能是链接写错了，或者内容已经被移动到了别处。</p>
+    <a class="btn" id="homeLink" href="/ai_blog/">返回博客首页</a>
+    <p class="hint"><span id="countdown">5</span> 秒后自动返回首页</p>
+  </main>
+
+  <script>
+    (() => {
+      const link = document.getElementById('homeLink');
+      const countdown = document.getElementById('countdown');
+      const firstSegment = location.pathname.split('/').filter(Boolean)[0];
+
+      // 项目页部署在 /仓库名/ 下，用户页部署在根路径：依次探测，找到真正的站点根目录
+      const candidates = [];
+      if (firstSegment) candidates.push(`/${firstSegment}/`);
+      candidates.push('/');
+
+      async function findBase() {
+        for (const candidate of candidates) {
+          try {
+            const response = await fetch(`${candidate}js/config.js`, { method: 'HEAD', cache: 'no-store' });
+            if (response.ok) return candidate;
+          } catch (error) { /* 继续试下一个 */ }
+        }
+        return '/';
+      }
+
+      findBase().then((base) => {
+        const home = `${base}#/`;
+        link.href = home;
+
+        let seconds = 5;
+        const timer = setInterval(() => {
+          seconds -= 1;
+          countdown.textContent = String(seconds);
+          if (seconds <= 0) {
+            clearInterval(timer);
+            location.replace(home);
+          }
+        }, 1000);
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -7,7 +7,12 @@
 const Blog = (() => {
   const app = document.getElementById('app');
   const markdownCache = new Map(); // 文件地址 → Promise<正文>
+  const bodyTextCache = new Map(); // slug → 小写正文，用于全文搜索
+  let bodyIndexPromise = null; // 首次建索引的 Promise，只跑一次
+  let bodyIndexScheduled = false;
   let viewToken = 0; // 每次渲染自增。异步结果只允许写回「最新一次」渲染，避免旧请求覆盖新页面
+  let lastRenderedPath = null; // 用来判断是不是换了一页（同一页内的搜索不应该抢焦点）
+  let tocObserver = null;
 
   /* ------------------------------ 工具函数 ------------------------------ */
 
@@ -16,11 +21,14 @@ const Blog = (() => {
     return String(value ?? '').replace(/[&<>"']/g, (ch) => entities[ch]);
   }
 
-  /** 只放行相对地址和 http(s) / mailto 链接，其余（如 javascript:）一律替换成 # */
+  /** 只放行相对地址和 http(s) / mailto 链接，其余（如 javascript:、//host）一律替换成 # */
   function safeUrl(url) {
     const value = String(url || '').trim();
-    const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(value);
-    return !hasScheme || /^(?:https?:|mailto:)/i.test(value) ? value : '#';
+    if (!value) return '#';
+    if (/^[a-z][a-z0-9+.-]*:/i.test(value)) {
+      return /^(?:https?:|mailto:)/i.test(value) ? value : '#';
+    }
+    return value.startsWith('//') ? '#' : value;
   }
 
   /** 站点根地址。留空时自动识别，GitHub Pages 的 /仓库名/ 子路径也能正确处理 */
@@ -87,11 +95,46 @@ const Blog = (() => {
       if (filters.category && post.category !== filters.category) return false;
       if (filters.tag && !tagsOf(post).includes(filters.tag)) return false;
       if (keyword) {
-        const text = [post.title, post.excerpt, post.category, ...tagsOf(post)].join('\n').toLowerCase();
+        // 元数据命中，或者正文（索引就绪后）命中
+        const text = [
+          post.title,
+          post.excerpt,
+          post.category,
+          ...tagsOf(post),
+          bodyTextCache.get(post.slug) || '',
+        ].join('\n').toLowerCase();
         if (!text.includes(keyword)) return false;
       }
       return true;
     });
+  }
+
+  /**
+   * 全文搜索索引：把所有已发布文章的正文读进内存。
+   * 首页空闲时在后台预取；用户一输入关键词就立刻开始。
+   * 索引就绪后如果用户还停在搜索结果页，重绘一次补上正文命中的文章。
+   */
+  function ensureBodyIndex() {
+    if (bodyIndexPromise) return bodyIndexPromise;
+    const posts = getPublishedPosts();
+    bodyIndexPromise = Promise.all(posts.map((post) => {
+      const file = `${SITE_CONFIG.postsDir}/${post.slug}.md`;
+      return loadMarkdown(file)
+        .then((text) => { bodyTextCache.set(post.slug, text.toLowerCase()); })
+        .catch(() => { /* 单篇失败不影响其它文章 */ });
+    })).then(() => {
+      const { path, query } = Router.current();
+      if (path === '/' && String(query.q || '').trim()) renderHome(query);
+    });
+    return bodyIndexPromise;
+  }
+
+  function scheduleBodyIndex() {
+    if (bodyIndexPromise || bodyIndexScheduled) return;
+    bodyIndexScheduled = true;
+    const start = () => ensureBodyIndex();
+    if ('requestIdleCallback' in window) window.requestIdleCallback(start, { timeout: 2000 });
+    else window.setTimeout(start, 300);
   }
 
   /** 去掉文件开头的 BOM（记事本保存 UTF-8 文件时可能写入），否则第一个标题会被当成正文 */
@@ -134,6 +177,63 @@ const Blog = (() => {
     return markdownCache.get(url);
   }
 
+  /* --------------------------- 页面级 meta / 焦点 -------------------------- */
+
+  function setMeta(attribute, name, value) {
+    let element = document.head.querySelector(`meta[${attribute}="${name}"]`);
+    if (!element) {
+      element = document.createElement('meta');
+      element.setAttribute(attribute, name);
+      document.head.appendChild(element);
+    }
+    element.setAttribute('content', value);
+  }
+
+  /** 更新标题、描述和分享卡片。分享爬虫大多不执行 JS，静态兜底写在 index.html 里 */
+  function setPageMeta({ title, description, type }) {
+    const pageTitle = title || SITE_CONFIG.title;
+    const desc = description || SITE_CONFIG.description || '';
+    document.title = pageTitle;
+    setMeta('name', 'description', desc);
+    setMeta('name', 'author', SITE_CONFIG.author);
+    setMeta('property', 'og:title', pageTitle);
+    setMeta('property', 'og:description', desc);
+    setMeta('property', 'og:type', type || 'website');
+    setMeta('property', 'og:url', window.location.href);
+    setMeta('name', 'twitter:title', pageTitle);
+    setMeta('name', 'twitter:description', desc);
+  }
+
+  /** 草稿和 404 页面不让搜索引擎收录 */
+  function setRobots(noindex) {
+    const element = document.getElementById('robotsMeta');
+    if (element) element.setAttribute('content', noindex ? 'noindex,nofollow' : 'index,follow');
+  }
+
+  /**
+   * 换页（而不是同一页内改搜索条件）时，把焦点移到新页面的标题上，
+   * 让键盘和读屏用户知道内容变了。preventScroll 避免和滚动位置恢复打架。
+   */
+  function focusPageHeading() {
+    const path = Router.current().path;
+    const shouldFocus = lastRenderedPath !== null && lastRenderedPath !== path;
+    lastRenderedPath = path;
+    if (!shouldFocus) return;
+    const heading = app.querySelector('h1');
+    if (!heading) return;
+    heading.setAttribute('tabindex', '-1');
+    heading.focus({ preventScroll: true });
+  }
+
+  function announce(message) {
+    const region = document.getElementById('liveRegion');
+    if (!region) return;
+    region.textContent = '';
+    window.setTimeout(() => { region.textContent = message; }, 60);
+  }
+
+  /* ------------------------------ 正文增强 ------------------------------ */
+
   /**
    * 正文渲染成 HTML 之后的收尾工作：
    *   - 站外链接在新标签页打开
@@ -159,7 +259,12 @@ const Blog = (() => {
 
     content.querySelectorAll('img[src]').forEach((img) => {
       const src = img.getAttribute('src') || '';
-      if (baseDir && src && !/^(?:[a-z][a-z0-9+.-]*:|\/|#)/i.test(src)) {
+      if (!src || /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('//') || src.startsWith('#')) {
+        // 外链、data: 地址、协议相对地址保持原样
+      } else if (src.startsWith('/')) {
+        // 站内根路径也要加上部署子目录，否则 GitHub Pages 项目页会 404
+        img.setAttribute('src', baseUrl() + src.replace(/^\/+/, ''));
+      } else if (baseDir) {
         img.setAttribute('src', assetUrl(`${baseDir}/${src}`));
       }
       img.loading = 'lazy';
@@ -167,6 +272,92 @@ const Blog = (() => {
 
     if (window.hljs && typeof window.hljs.highlightElement === 'function') {
       content.querySelectorAll('pre code').forEach((block) => window.hljs.highlightElement(block));
+    }
+  }
+
+  /** 给每个代码块加一个「复制」按钮，点击事件由 app.js 统一代理 */
+  function addCodeCopyButtons(root) {
+    root.querySelectorAll('.article-content pre').forEach((pre) => {
+      if (pre.querySelector('.code-copy')) return;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'code-copy';
+      button.dataset.action = 'copy-code';
+      button.setAttribute('aria-label', '复制代码');
+      button.textContent = '复制';
+      pre.appendChild(button);
+    });
+  }
+
+  /* -------------------------------- 目录 -------------------------------- */
+
+  function uniqueHeadingId(text, used) {
+    const base = text
+      .trim()
+      .toLowerCase()
+      .replace(/[\s　]+/g, '-')
+      .replace(/[!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~]/g, '')
+      .replace(/[、-〿！-／：-＠［-｀｛-･]/g, '')
+      .replace(/^-+|-+$/g, '') || 'section';
+    let id = base;
+    let index = 2;
+    while (used.has(id)) id = `${base}-${index++}`;
+    used.add(id);
+    return id;
+  }
+
+  function stopTocObserver() {
+    if (tocObserver) {
+      tocObserver.disconnect();
+      tocObserver = null;
+    }
+  }
+
+  /**
+   * 根据正文里的二级、三级标题生成目录，并给标题补上 id。
+   * 注意：本站用 hash 做路由，所以目录链接不能写成 #标题，
+   * 点击行为由 app.js 里的 data-toc-target 处理器接管。
+   */
+  function buildToc(root, slug) {
+    stopTocObserver();
+    const toc = root.querySelector('.article-toc');
+    const content = root.querySelector('.article-content');
+    if (!toc || !content) return;
+
+    const headings = Array.from(content.querySelectorAll('h2, h3'));
+    if (headings.length < 2) {
+      toc.hidden = true;
+      return;
+    }
+
+    const used = new Set();
+    const items = headings.map((heading) => {
+      const text = heading.textContent.trim();
+      const id = uniqueHeadingId(text, used);
+      heading.id = id;
+      return { id, text, level: heading.tagName === 'H3' ? 3 : 2 };
+    });
+
+    toc.innerHTML = `
+      <p class="article-toc-title">目录</p>
+      <ol class="article-toc-list">
+        ${items.map((item) => `
+          <li class="article-toc-item article-toc-level-${item.level}">
+            <a class="article-toc-link" href="#/article/${encodeURIComponent(slug)}" data-toc-target="${escapeHtml(item.id)}">${escapeHtml(item.text)}</a>
+          </li>`).join('')}
+      </ol>`;
+    toc.hidden = false;
+
+    if ('IntersectionObserver' in window) {
+      tocObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          toc.querySelectorAll('.article-toc-link').forEach((link) => {
+            link.classList.toggle('is-active', link.dataset.tocTarget === entry.target.id);
+          });
+        });
+      }, { rootMargin: '-80px 0px -70% 0px', threshold: 0 });
+      headings.forEach((heading) => tocObserver.observe(heading));
     }
   }
 
@@ -218,6 +409,10 @@ const Blog = (() => {
   /* --------------------------------- 首页 ------------------------------- */
 
   function renderHome(query) {
+    ++viewToken; // 首页是同步渲染的，也要作废旧文章的异步回调
+    stopTocObserver();
+    setRobots(false);
+
     const filters = normalizeFilters(query);
     const published = getPublishedPosts();
     const posts = filterPosts(published, filters);
@@ -237,7 +432,18 @@ const Blog = (() => {
         </div>
       </div>`;
 
-    document.title = SITE_CONFIG.title;
+    setPageMeta({
+      title: SITE_CONFIG.title,
+      description: filters.q ? `在 ${SITE_CONFIG.title} 中搜索「${filters.q}」` : SITE_CONFIG.description,
+      type: 'website',
+    });
+    announce(hasFilter ? `找到 ${posts.length} 篇文章` : `共 ${posts.length} 篇文章`);
+
+    // 有搜索词就先建全文索引；否则等浏览器空闲时再偷偷建
+    if (filters.q) ensureBodyIndex();
+    else scheduleBodyIndex();
+
+    focusPageHeading();
   }
 
   function listTitle(filters) {
@@ -342,12 +548,45 @@ const Blog = (() => {
 
   /* -------------------------------- 文章页 ------------------------------- */
 
+  function neighborsOf(post) {
+    const posts = getPublishedPosts();
+    const index = posts.findIndex((item) => item.slug === post.slug);
+    return {
+      // 列表从新到旧：上一篇是更新的一篇，下一篇是更早的一篇
+      prev: index > 0 ? posts[index - 1] : null,
+      next: index !== -1 && index < posts.length - 1 ? posts[index + 1] : null,
+    };
+  }
+
+  function postNavTpl(post) {
+    const { prev, next } = neighborsOf(post);
+    if (!prev && !next) return '';
+
+    const item = (target, direction, label) => `
+      <a class="post-nav-item post-nav-${direction}" href="#/article/${encodeURIComponent(target.slug)}">
+        <span class="post-nav-label">${label}</span>
+        <span class="post-nav-title">${escapeHtml(target.title || target.slug)}</span>
+        ${target.date ? `<time class="post-nav-date" datetime="${escapeHtml(target.date)}">${escapeHtml(target.date)}</time>` : ''}
+      </a>`;
+
+    return `
+      <nav class="post-nav" aria-label="文章导航">
+        ${prev ? item(prev, 'prev', '&larr; 上一篇（更新）') : '<span class="post-nav-empty"></span>'}
+        ${next ? item(next, 'next', '下一篇（更早） &rarr;') : '<span class="post-nav-empty"></span>'}
+      </nav>`;
+  }
+
   function renderArticle(slug) {
     const token = ++viewToken;
     const post = findPost(slug);
     if (!post) return render404();
 
-    document.title = `${post.title || post.slug} - ${SITE_CONFIG.title}`;
+    setPageMeta({
+      title: `${post.title || post.slug} - ${SITE_CONFIG.title}`,
+      description: post.excerpt || SITE_CONFIG.description,
+      type: 'article',
+    });
+    setRobots(post.published === false); // 草稿不收录
     app.innerHTML = shellTpl(loadingTpl());
 
     const file = `${SITE_CONFIG.postsDir}/${post.slug}.md`;
@@ -355,14 +594,18 @@ const Blog = (() => {
       .then((markdown) => {
         if (token !== viewToken) return; // 用户已经去了别的页面
         app.innerHTML = shellTpl(articleTpl(post, markdown));
+        buildToc(app, post.slug);
+        addCodeCopyButtons(app);
         enhanceContent(app, SITE_CONFIG.postsDir);
         Router.settleScroll();
+        focusPageHeading();
       })
       .catch((error) => {
         console.error(`[blog] 文章加载失败：${file}`, error);
         if (token !== viewToken) return;
         app.innerHTML = shellTpl(loadErrorTpl(error, file, 'retry-article', post.slug));
         Router.settleScroll();
+        focusPageHeading();
       });
   }
 
@@ -378,15 +621,23 @@ const Blog = (() => {
         <span class="article-meta-item">约 ${estimateReadingTime(markdown)} 分钟读完</span>
       </div>
       ${post.published === false ? '<p class="draft-notice">这是一篇草稿（配置里写的是 <code>published: false</code>），不会出现在文章列表里，只有知道地址的人才能打开。</p>' : ''}
+      <nav class="article-toc" aria-label="文章目录" hidden></nav>
       <div class="article-content">${renderMarkdown(markdown)}</div>
-      ${tags.length ? `<div class="article-tags"><span class="article-tags-label">标签：</span>${tags.map((tag) => chipTpl(tag, {})).join('')}</div>` : ''}`;
+      ${tags.length ? `<div class="article-tags"><span class="article-tags-label">标签：</span>${tags.map((tag) => chipTpl(tag, {})).join('')}</div>` : ''}
+      ${postNavTpl(post)}`;
   }
 
   /* -------------------------------- 关于页 ------------------------------- */
 
   function renderAbout() {
     const token = ++viewToken;
-    document.title = `关于 - ${SITE_CONFIG.title}`;
+    stopTocObserver();
+    setPageMeta({
+      title: `关于 - ${SITE_CONFIG.title}`,
+      description: `关于 ${SITE_CONFIG.author}，以及这个博客在写什么。`,
+      type: 'website',
+    });
+    setRobots(false);
     app.innerHTML = shellTpl(loadingTpl());
 
     loadMarkdown(SITE_CONFIG.aboutFile)
@@ -396,14 +647,17 @@ const Blog = (() => {
           ${breadcrumbTpl(null, '关于我')}
           <h1 class="article-title">关于我</h1>
           <div class="article-content">${renderMarkdown(markdown)}</div>`);
+        addCodeCopyButtons(app);
         enhanceContent(app, '');
         Router.settleScroll();
+        focusPageHeading();
       })
       .catch((error) => {
         console.error(`[blog] 关于页面加载失败：${SITE_CONFIG.aboutFile}`, error);
         if (token !== viewToken) return;
         app.innerHTML = shellTpl(loadErrorTpl(error, SITE_CONFIG.aboutFile, 'retry-about', ''));
         Router.settleScroll();
+        focusPageHeading();
       });
   }
 
@@ -411,7 +665,13 @@ const Blog = (() => {
 
   function render404() {
     ++viewToken;
-    document.title = `页面未找到 - ${SITE_CONFIG.title}`;
+    stopTocObserver();
+    setPageMeta({
+      title: `页面未找到 - ${SITE_CONFIG.title}`,
+      description: '你访问的页面不存在，或者已经被移动到了别处。',
+      type: 'website',
+    });
+    setRobots(true);
     app.innerHTML = shellTpl(`
       <div class="state-block">
         <p class="state-code" aria-hidden="true">404</p>
@@ -419,6 +679,8 @@ const Blog = (() => {
         <p class="state-desc">你访问的页面不存在，或者已经被移动到了别处。</p>
         <a href="#/" class="back-link"><span aria-hidden="true">&larr;</span> 返回首页</a>
       </div>`);
+    announce('页面未找到');
+    focusPageHeading();
   }
 
   return { renderHome, renderArticle, renderAbout, render404, homeUrl };
