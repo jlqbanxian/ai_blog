@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FreeRTOS 任务切换机制:PendSV 与现场保存恢复</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230b1e36'/%3E%3Cpath d='M26 74l6-20 34-34a7 7 0 0 1 10 0l4 4a7 7 0 0 1 0 10l-34 34z' fill='none' stroke='%2360a5fa' stroke-width='6' stroke-linejoin='round'/%3E%3Cpath d='M60 26l14 14' stroke='%232563eb' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .nav {
+            height: 80px; display: flex; align-items: center; justify-content: center;
+            gap: 12px; padding: 0 20px; flex-wrap: wrap;
+        }
+        .nav button {
+            padding: 10px 22px; border: none; border-radius: 25px; cursor: pointer;
+            background: rgba(255,255,255,0.2); color: white; font-size: 15px;
+            font-weight: bold; transition: all 0.3s ease; backdrop-filter: blur(5px);
+        }
+        .nav button:hover { background: rgba(255,255,255,0.35); transform: translateY(-2px); }
+        .nav button.active { background: white; color: #667eea; box-shadow: 0 5px 15px rgba(0,0,0,0.2); }
+        .content-area { padding: 20px; }
+        .scene {
+            background: white; border-radius: 20px; padding: 40px;
+            max-width: 1200px; margin: 0 auto; box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            display: none; animation: fadeIn 0.5s ease-in; min-height: 60vh;
+        }
+        .scene.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        h1 { color: #667eea; margin-bottom: 10px; font-size: 2.2em; text-align: center; }
+        h2 { color: #764ba2; margin: 30px 0 15px 0; font-size: 1.6em; border-left: 6px solid #667eea; padding-left: 12px; }
+        p { line-height: 1.9; font-size: 16px; color: #4a5568; margin: 12px 0; }
+        .subtitle { text-align: center; color: #a0aec0; margin-bottom: 30px; font-size: 1.1em; }
+        .code-block {
+            background: #2d3748; color: #e2e8f0; padding: 20px; border-radius: 10px;
+            font-family: 'Courier New', monospace; font-size: 14.5px; line-height: 1.75;
+            overflow-x: auto; margin: 15px 0; white-space: pre;
+        }
+        .kw { color: #fc6b6b; font-weight: bold; }
+        .ty { color: #4fd1c5; }
+        .fn { color: #ffc107; }
+        .cm { color: #718096; font-style: italic; }
+        .num { color: #68d391; }
+        .tip {
+            background: linear-gradient(135deg, #fff5f5 0%, #fed7d7 100%);
+            border-left: 6px solid #fc8181; padding: 18px 22px; border-radius: 8px; margin: 20px 0;
+        }
+        .tip.need { background: linear-gradient(135deg, #fffff0 0%, #fefcbf 100%); border-left-color: #ecc94b; }
+        .tip.good { background: linear-gradient(135deg, #f0fff4 0%, #c6f6d5 100%); border-left-color: #48bb78; }
+        .tip b { color: #c53030; }
+        .tip.need b { color: #b7791f; }
+        .tip.good b { color: #2f855a; }
+        .visual-demo { display: flex; gap: 25px; margin: 25px 0; align-items: stretch; flex-wrap: wrap; justify-content: center; }
+        .box {
+            flex: 1; min-width: 300px; background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            border-radius: 15px; padding: 22px; box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            transition: transform 0.3s ease;
+        }
+        .box:hover { transform: translateY(-6px); }
+        .box h3 { color: #667eea; margin-bottom: 12px; text-align: center; font-size: 1.2em; }
+        .btn {
+            display: block; margin: 18px auto; padding: 12px 30px; font-size: 16px; font-weight: bold;
+            color: white; background: linear-gradient(135deg, #667eea, #764ba2); border: none;
+            border-radius: 25px; cursor: pointer; transition: transform 0.2s;
+        }
+        .btn:hover { transform: scale(1.05); }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+        .status { text-align: center; font-weight: bold; color: #4a5568; margin: 10px 0; min-height: 24px; }
+        table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+        th { background: #667eea; color: white; padding: 12px; font-size: 15px; }
+        td { padding: 12px; text-align: center; border-bottom: 1px solid #e2e8f0; color: #4a5568; font-size: 15px; }
+        tr:hover td { background: #f7fafc; }
+        .footer-nav { display: flex; justify-content: space-between; margin-top: 35px; }
+        .footer-nav button {
+            padding: 12px 28px; border: none; border-radius: 20px; cursor: pointer;
+            background: linear-gradient(135deg, #667eea, #764ba2); color: white;
+            font-size: 15px; font-weight: bold;
+        }
+        .footer-nav button:disabled { opacity: 0.3; cursor: not-allowed; }
+        .ascii { background: #1a202c; color: #9ae6b4; padding: 18px; border-radius: 10px;
+                 font-family: 'Courier New', monospace; font-size: 13.5px; line-height: 1.5;
+                 overflow-x: auto; margin: 15px 0; white-space: pre; }
+        .badge { display: inline-block; padding: 3px 12px; border-radius: 12px; font-size: 13px;
+                 font-weight: bold; margin-left: 8px; }
+        .badge.d3 { background: #c6f6d5; color: #22543d; }
+        .badge.d4 { background: #feebc8; color: #7b341e; }
+
+        /* ===== 本篇专用:单步切换模拟器 ===== */
+        .sim-wrap { display: flex; gap: 18px; margin: 20px 0; flex-wrap: wrap; }
+        .sim-col { flex: 1; min-width: 280px; background: #f7fafc; border-radius: 12px; padding: 16px; }
+        .sim-col h3 { color: #5a67d8; text-align: center; font-size: 1.05em; margin-bottom: 10px; }
+        .asm-line {
+            font-family: 'Courier New', monospace; font-size: 13.5px; line-height: 1.6;
+            padding: 3px 10px; border-radius: 5px; color: #2d3748; white-space: pre;
+            transition: background 0.3s, color 0.3s;
+        }
+        .asm-line .an { color: #a0aec0; margin-right: 8px; }
+        .asm-line .ac { color: #718096; font-style: italic; }
+        .asm-line.lit { background: #667eea; color: white; }
+        .asm-line.lit .ac { color: #e2e8f0; }
+        .stackbox {
+            display: flex; flex-direction: column; gap: 3px; align-items: center;
+            background: #2d3748; border-radius: 10px; padding: 12px 8px; min-height: 200px;
+            justify-content: flex-start; overflow-y: auto; max-height: 340px;
+        }
+        .stackbox .cap { color: #a0aec0; font-size: 11px; font-family: monospace; }
+        .cell {
+            width: 88%; height: 16px; border-radius: 3px; font-size: 10px; color: white;
+            display: flex; align-items: center; justify-content: center; font-family: monospace;
+            animation: cellIn 0.3s ease;
+        }
+        @keyframes cellIn { from { transform: scaleX(0.3); opacity: 0; } to { transform: scaleX(1); opacity: 1; } }
+        .cell.lv { background: #718096; }   /* 局部变量层 */
+        .cell.hw { background: #48bb78; }   /* 硬件栈帧 */
+        .cell.sw { background: #4299e1; }   /* 软件栈帧 */
+        .cpu-panel { font-family: 'Courier New', monospace; font-size: 13px; line-height: 1.8; }
+        .cpu-panel .row { display: flex; justify-content: space-between; padding: 3px 8px;
+                          border-radius: 5px; }
+        .cpu-panel .row.upd { background: #feebc8; transition: background 0.6s; }
+        .cpu-panel .k { color: #718096; }
+        .cpu-panel .v { color: #2d3748; font-weight: bold; }
+
+        /* ===== 本篇专用:栈溢出演示 ===== */
+        .ovf-strip { display: flex; gap: 3px; margin: 15px 0; flex-wrap: wrap; }
+        .ovf-cell { width: 26px; height: 26px; border-radius: 5px; display: flex; align-items: center;
+                    justify-content: center; font-size: 11px; font-family: monospace; color: white;
+                    transition: background 0.3s; }
+        .ovf-cell.mine { background: #4299e1; }
+        .ovf-cell.needmark { background: #ed64a6; box-shadow: 0 0 8px rgba(237,100,166,0.8); }
+        .ovf-cell.stolen { background: #fc8181; animation: blink 0.8s infinite; }
+        @keyframes blink { 50% { opacity: 0.35; } }
+        .ovf-cell.other { background: #a0aec0; }
+        .slider-row { display: flex; align-items: center; gap: 14px; margin: 14px 0; justify-content: center; flex-wrap: wrap; }
+        .slider-row input[type=range] { width: 260px; }
+        .legend { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; font-size: 13px; color: #4a5568; margin: 8px 0; }
+        .legend span { display: inline-flex; align-items: center; gap: 5px; }
+        .dot { width: 13px; height: 13px; border-radius: 3px; display: inline-block; }
+
+        /* ===== 发布到博客时加的:返回文章的入口,和手机上的排版 ===== */
+        .nav a.back {
+            padding: 10px 18px; border-radius: 25px; text-decoration: none;
+            background: rgba(255,255,255,0.2); color: white; font-size: 15px;
+            font-weight: bold; transition: all 0.3s ease; backdrop-filter: blur(5px);
+        }
+        .nav a.back:hover { background: rgba(255,255,255,0.35); }
+        .tip a { color: inherit; }
+        @media (max-width: 640px) {
+            .nav { height: auto; padding: 12px; gap: 8px; }
+            .nav button, .nav a.back { padding: 8px 14px; font-size: 13px; }
+            .content-area { padding: 10px; }
+            .scene { padding: 18px 14px; border-radius: 14px; min-height: 0; }
+            h1 { font-size: 1.45em; }
+            h2 { font-size: 1.25em; margin-top: 22px; }
+            .sim-wrap { gap: 12px; }
+            .sim-col { min-width: 0; padding: 12px; flex: 1 1 100%; overflow-x: auto; }
+            .code-block, .ascii { font-size: 12px; padding: 14px; }
+            .asm-line { font-size: 12px; }
+            .tip { padding: 14px 16px; }
+            .footer-nav button { padding: 10px 18px; font-size: 13px; }
+            table { display: block; overflow-x: auto; } /* 放不下的宽表格在自己内部横向滚动 */
+            td, th { padding: 9px 10px; font-size: 13px; white-space: nowrap; }
+        }
+    </style>
+</head>
+<body>
+    <div class="nav">
+        <a class="back" href="../#/article/cortex-m4f-context-switch">← 返回文章</a>
+        <button class="active" onclick="go(0)">① 触发源</button>
+        <button onclick="go(1)">② 为什么是 PendSV</button>
+        <button onclick="go(2)">③ 切换现场</button>
+        <button onclick="go(3)">④ 复活保证</button>
+        <button onclick="go(4)">⑤ 事故现场</button>
+    </div>
+    <div class="content-area">
+
+    <!-- ============ 场景 1:触发源 ============ -->
+    <div class="scene active">
+        <h1>任务切换从哪来?<span class="badge d3">RTOS 核心</span></h1>
+        <p class="subtitle">三条路,一个出口——所有切换申请最终汇入 PendSV 这一个执行点</p>
+
+        <h2>谁会触发一次切换?</h2>
+        <div class="ascii">① 任务主动让出(最常见)
+   任务调用 vTaskDelay / xTaskNotifyWait / 等队列 ──┐
+   "我要睡了,别管我,找别人干活"                    │
+                                                    ▼
+② SysTick 到点                                portYIELD()
+   vTaskDelay 的高优任务延时到期该醒了              做的事只有一件:
+   xPortSysTickHandler ────────────────────────▶ 往 NVIC 的 ICSR
+                                                    写 PENDSVSET 位
+③ 外设 ISR 唤醒更高优任务(woken, 见通信篇)          (只是"递申请",
+   xTaskNotifyFromISR 唤醒了优先级更高的任务         没有真正切换!)
+   portYIELD_FROM_ISR(pdTRUE) ─────────────────┘
+                                                    │
+                                                    ▼
+                                          ┌──────────────────┐
+                                          │  PendSV 中断      │ ← 唯一切换执行点
+                                          │  (最低中断优先级)  │
+                                          └──────────────────┘</div>
+
+        <table>
+            <tr><th>触发场景</th><th>谁发起</th><th>最终动作</th><th>切换时机</th></tr>
+            <tr><td>任务阻塞(延时/等通知/等队列)</td><td>任务自己</td><td>portYIELD()</td><td>尽快(出了临界区就执行)</td></tr>
+            <tr><td>SysTick 到点,高优任务到期</td><td>内核</td><td>置 PendSV 位</td><td>退出 SysTick 后</td></tr>
+            <tr><td>ISR 唤醒更高优任务(woken=pdTRUE)</td><td>外设中断</td><td>portYIELD_FROM_ISR()</td><td>所有中断退出后</td></tr>
+            <tr><td>调度器启动第一个任务</td><td>内核</td><td>SVC 中断(仅此一次用 SVC)</td><td>vTaskStartScheduler() 内</td></tr>
+        </table>
+
+        <div class="tip">
+            <b>架构之美:</b>任何代码想切任务,都只是"写一个寄存器位"递申请,从不亲自切换。
+            申请可以重入、可以在中断嵌套里连发,但<b>执行永远只有 PendSV 一处</b>——
+            这是"切换不会乱"的第一根支柱。
+        </div>
+
+        <div class="tip need">
+            <b>呼应<a href="../#/article/freertos-ipc-compare">任务间通信篇</a>里的 woken:</b>ISR 里 portYIELD_FROM_ISR(pdTRUE) 置 PendSV 位 →
+            中断都退完后硬件经 tail-chaining(顺路)进 PendSV → 保存 A、切进 Sensor——
+            <b>A 一条指令都没多跑就被换下了</b>。当时说的"立刻切换",机制就是这里。
+        </div>
+
+        <div class="footer-nav">
+            <button onclick="alert('这是第一页')">← 上一页</button>
+            <button onclick="go(1)">下一页:为什么偏偏是 PendSV →</button>
+        </div>
+    </div>
+
+    <!-- ============ 场景 2:为什么是 PendSV ============ -->
+    <div class="scene">
+        <h1>为什么偏偏是 PendSV,还必须是最低优先级?</h1>
+        <p class="subtitle">PendSV = Cortex-M 专为 RTOS 设计的"可挂起系统调用"——置位后排队等空档,不立即执行</p>
+
+        <h2>先看反例:如果切换代码散落在各处</h2>
+        <div class="ascii">【反例】切换逻辑写在普通函数/各中断里:
+  任务A运行 ──中断X──▶ ISR-X: 正在保存A的现场(存了一半 R4~R7)
+                          │
+                          ├─ 更高中断Y 打断 ──▶ ISR-Y: 又触发一次切换!
+                          │                     此刻A的现场是"半帧"
+                          ▼
+                ISR-X 后半段拿到的已是残帧 → 保存错乱 → A 永远回不去了
+  (中断嵌套是 Cortex-M 的天性,躲不掉,只能换设计)</div>
+
+        <h2>FreeRTOS 的解法:两条规则</h2>
+        <div class="ascii">规则①: 切换只放 PendSV 里做
+   任何地方 → 只置 PendSV 挂起位 → PendSV 排队
+
+规则②: PendSV 配成全系统最低中断优先级(F411: 写入 255,即最低档 15)
+   PendSV 只会在"所有中断都处理完、马上回线程模式"的空档执行
+   (常借中断返回的 tail-chaining 顺路进 PendSV)
+   → 切换过程不会打断任何 ISR,也一定等所有中断处理完才发生;
+     更高优先级中断仍可打断它,安全另有保障(见文章)
+
+附带红利: 切换前连发三次申请 → NVIC 合并成一次执行(挂起位只有 1 bit)</div>
+
+        <h2>F411 工程里的实际配置</h2>
+        <div class="code-block"><span class="cm">/* xPortStartScheduler() 里(port.c),两行写死: */</span>
+portNVIC_SYSPRI2_REG |= portNVIC_PENDSV_PRI;    <span class="cm">/* PendSV 优先级 = 最低(F411 上只有高 4 位有效,即 15) */</span>
+portNVIC_SYSPRI2_REG |= portNVIC_SYSTICK_PRI;   <span class="cm">/* SysTick 也是最低       */</span>
+
+<span class="cm">/* 为什么 SysTick 也最低?它只负责"递申请"(置 PendSV 位),
+   真正的切换动作同样等中断退光后进 PendSV 做 */</span></div>
+
+        <div class="tip good">
+            <b>面试口径:</b>"FreeRTOS 在 Cortex-M 上把上下文切换统一放在最低优先级的 PendSV 中断里:
+            一是切换一定等所有中断处理完才发生,嵌套的中断里不会再发起第二次切换、把保存到一半的现场撕裂;二是把所有切换请求(阻塞让出/
+            tick 到期/ISR 唤醒)合并到一个执行点。portYIELD() 本身只是写 NVIC 的 PendSV 挂起位。"
+        </div>
+
+        <div class="tip need">
+            <b>为什么不用 SVC?</b>SVC 是"立即执行"的——如果在 ISR 里触发 SVC,会在中断里立刻切换,
+            又回到嵌套撕裂的老问题。所以 SVC 只在启动第一个任务时用一次(那时还没跑起来,无嵌套风险)。
+        </div>
+
+        <div class="footer-nav">
+            <button onclick="go(0)">← 上一页</button>
+            <button onclick="go(2)">下一页:切换瞬间发生了什么 →</button>
+        </div>
+    </div>
+
+    <!-- ============ 场景 3:切换现场(汇编走读+模拟器) ============ -->
+    <div class="scene">
+        <h1>切换瞬间:硬件 8 字 + 软件 9 字接力</h1>
+        <p class="subtitle">保存旧任务 → 挑新任务 → 恢复新任务,三段式;寄存器现场是"硬件压一半、软件补一半"</p>
+
+        <h2>保存完成时,旧任务的栈长这样</h2>
+        <div class="ascii">A 的私有栈 (高地址在上,栈向下增长)
+┌──────────────────────────┐
+│ A 的局部变量/更深的调用层…   │ ← 原样不动(整个调用链都在)
+├──────────────────────────┤ ← 硬件自动压 8 字(开FPU时在其上方再多压 S0~S15+FPSCR 17 字)
+│ xPSR                     │
+│ PC   ← 断点指令地址(复活点) │
+│ LR, R12, R3, R2, R1, R0   │
+├──────────────────────────┤ ← PendSV_Handler 软件再压 9 字(开FPU时先多压 S16~S31 16 字)
+│ R4 … R11, EXC_RETURN     │
+│                          │
+├──────────────────────────┤ ← 此刻的 PSP,存进 TCB 的 pxTopOfStack
+└──────────────────────────┘
+  合计:硬件8 + 软件9(开FPU时两者各再加 17、16 字) = 任务全部 CPU 态,一个不多一个不少</div>
+
+        <div class="tip">
+            <b>为什么要软硬件接力?</b>Cortex-M 进任何异常,硬件自动保存 R0-R3/R12/LR/PC/xPSR
+            (AAPCS 里的"调用者保存"组);但 R4-R11 是"被调用者保存"组,中断不保存它们——
+            所以必须由 PendSV_Handler 的 stmdb 指令补存。合起来恰好覆盖任务全部寄存器。
+        </div>
+
+        <h2>动手玩:单步切换模拟器</h2>
+        <p>场景:任务 A(优先级 1)正在运行,调用 <b>vTaskDelay(100)</b>;任务 B(优先级 2)早已就绪。
+        点"下一步"逐条看切换全过程——左边汇编行会高亮当前执行位置,A/B 两栏看各自栈的变化:</p>
+
+        <div class="sim-wrap">
+            <div class="sim-col">
+                <h3>PendSV_Handler (ARM_CM4F)</h3>
+                <div id="asmList">
+                    <div class="asm-line" id="a0"><span class="an">00</span>mrs     r0, psp              <span class="ac">; 取A的栈指针</span></div>
+                    <div class="asm-line" id="a1"><span class="an">01</span>stmdb   r0!, {r4-r11, r14}   <span class="ac">; 软件保存R4~R11→A栈</span></div>
+                    <div class="asm-line" id="a2"><span class="an">02</span><span class="ac">;(FPU: tst lr,#0x10 先存S16~S31)</span></div>
+                    <div class="asm-line" id="a3"><span class="an">03</span>bl      vTaskSwitchContext  <span class="ac">; C函数:选就绪表最高优先级</span></div>
+                    <div class="asm-line" id="a4"><span class="an">04</span>ldr     r3, =pxCurrentTCB   <span class="ac">; 此刻已指向B</span></div>
+                    <div class="asm-line" id="a5"><span class="an">05</span>ldr     r1, [r3]</div>
+                    <div class="asm-line" id="a6"><span class="an">06</span>ldr     r0, [r1]            <span class="ac">; r0 = B-&gt;pxTopOfStack</span></div>
+                    <div class="asm-line" id="a7"><span class="an">07</span>ldmia   r0!, {r4-r11, r14}  <span class="ac">; 软件恢复B的R4~R11</span></div>
+                    <div class="asm-line" id="a8"><span class="an">08</span>msr     psp, r0             <span class="ac">; PSP指向B栈硬件帧</span></div>
+                    <div class="asm-line" id="a9"><span class="an">09</span>bx      r14                 <span class="ac">; 异常返回→硬件弹B的8字→PC=B断点</span></div>
+                </div>
+            </div>
+            <div class="sim-col">
+                <h3>任务 A 的栈(被切走)</h3>
+                <div class="stackbox" id="stackA"><div class="cap">高地址 ▲ …局部变量…</div></div>
+            </div>
+            <div class="sim-col">
+                <h3>任务 B 的栈(被切回)</h3>
+                <div class="stackbox" id="stackB"><div class="cap">高地址 ▲ …局部变量…</div></div>
+            </div>
+            <div class="sim-col" style="min-width:240px">
+                <h3>CPU 状态</h3>
+                <div class="cpu-panel" id="cpuPanel"></div>
+            </div>
+        </div>
+        <div class="status" id="simStatus" style="min-height:48px">点「下一步」开始:任务A(优先级1)运行中,任务B(优先级2)在就绪表等待</div>
+        <div style="display:flex; gap:12px; justify-content:center;">
+            <button class="btn" id="simBtn" onclick="simStep()">下一步 ▶</button>
+            <button class="btn" style="background:#a0aec0" onclick="simReset()">重置</button>
+        </div>
+
+        <div class="tip need">
+            <b>看懂模拟器第 5 步就懂了 RTOS:</b>B 恢复后剩下的"局部变量层"和它上次被切走时<b>一模一样</b>——
+            任务暂停的本质不是冻结 CPU,而是<b>"我的全部状态都躺在我自己的栈上"</b>,
+            CPU 寄存器可以随便借给别人用,反正我随时能按 TCB 里存的栈顶装回来。
+        </div>
+
+        <div class="footer-nav">
+            <button onclick="go(1)">← 上一页</button>
+            <button onclick="go(3)">下一页:凭什么能"原地复活" →</button>
+        </div>
+    </div>
+
+    <!-- ============ 场景 4:复活保证 ============ -->
+    <div class="scene">
+        <h1>凭什么断点处能"原地复活"?</h1>
+        <p class="subtitle">五层保障 + 一个漂亮的 trick:新任务的第一次运行也走同一条恢复路径</p>
+
+        <h2>五层保障</h2>
+        <table>
+            <tr><th>#</th><th>保障</th><th>一句话</th></tr>
+            <tr><td>1</td><td>每任务私有栈</td><td>现场存自己栈里,CPU 寄存器随便借人用</td></tr>
+            <tr><td>2</td><td>寄存器集合完备</td><td>硬件8字+软件9字(+FPU16字)= 全部 CPU 态,不多不少</td></tr>
+            <tr><td>3</td><td>切换点在指令边界</td><td>异常只打在指令之间,不存在"半个指令"的现场</td></tr>
+            <tr><td>4</td><td>PSP/MSP 双栈</td><td>任务跑在 PSP,中断嵌套用 MSP——ISR 不踩任务栈</td></tr>
+            <tr><td>5</td><td>TCB 记住栈顶</td><td>pxTopOfStack 是任务与 CPU 之间唯一的"接头物"</td></tr>
+        </table>
+
+        <h2>第 4 层展开:PSP / MSP 分工</h2>
+        <div class="ascii">线程模式(跑任务) ──用── PSP(每任务一个,私有栈)
+Handler模式(跑中断) ──用── MSP(全系统一个,主栈)
+                    ┌─ 嵌套中断1 ─┐
+任务A(PSP) ─中断──▶│  用MSP压返回 │─更高中断─▶ 再往MSP压…(嵌套)
+                    └─────────────┘
+→ 中断深度只消耗主栈;任务栈只被动收"硬件8字",互不干扰
+→ 所以主栈大小按"最大中断嵌套深度"配,任务栈按"最深调用链+中断帧"配</div>
+
+        <h2>最漂亮的 trick:新任务"伪造栈帧"</h2>
+        <p>xTaskCreate 时 pxPortInitialiseStack() 会凭空捏一个"仿佛被中断过"的栈帧,
+        于是<b>启动第一个任务</b>和<b>切回一个老任务</b>走的是同一段恢复代码——架构只实现一次,处处复用:</p>
+        <div class="code-block"><span class="cm">/* pxPortInitialiseStack():从栈顶往下造帧(简化版) */</span>
+*--sp = <span class="num">0x01000000</span>;          <span class="cm">/* xPSR: bit24=1,Thumb 状态位,必须是1 */</span>
+*--sp = task_func;           <span class="cm">/* PC: "断点"=任务入口 → 首次恢复后PC=入口,直接开跑 */</span>
+*--sp = prvTaskExitError;    <span class="cm">/* LR: 任务函数若 return,掉进兜底死循环(报错) */</span>
+sp -= 5;                     <span class="cm">/* R12,R3,R2,R1:端口不逐项设置,保持建栈时的 0xA5 填充 */</span>
+*--sp = pvParameters;        <span class="cm">/* R0 = 任务参数!这就是参数能传进任务的原因 */</span>
+*--sp = 初始EXC_RETURN;      <span class="cm">/* 软件帧部分,共 9 字 */</span>
+*--sp = 初始R11 … R4;
+
+<span class="cm">/* 首次被调度:PendSV 恢复流程弹到 bx r14,
+   硬件把 PC 装成 task_func、R0 装成 pvParameters ——
+   在任务自己看来,"我是被中断打断后恢复的",其实从没跑过 */</span></div>
+
+        <div class="tip good">
+            <b>面试口径:</b>"任务切换时,硬件自动保存 8 个寄存器到任务栈(PSP),PendSV_Handler
+            软件补存 R4-R11,再把栈顶存进 TCB;恢复时反着来,最后 bx 触发异常返回,
+            硬件把断点 PC 装回,任务原地继续。新任务由 pxPortInitialiseStack 伪造初始栈帧,
+            首次调度与老任务恢复共用同一条路径。"
+        </div>
+
+        <div class="footer-nav">
+            <button onclick="go(2)">← 上一页</button>
+            <button onclick="go(4)">下一页:什么时候会"回不去" →</button>
+        </div>
+    </div>
+
+    <!-- ============ 场景 5:事故现场 ============ -->
+    <div class="scene">
+        <h1>事故现场:栈溢出——"回不去"的头号原因</h1>
+        <p class="subtitle">栈给小了,PendSV 压 R4-R11 时越界,踩掉邻居,恢复时 PC 装进乱值</p>
+
+        <h2>事故链条</h2>
+        <div class="ascii">任务栈(RAM 里一段固定大小的区域,邻居是别的任务栈/TCB/变量)
+┌────────────┬────────────┬──────────────┐
+│ 别的任务TCB  │ 任务A的栈    │ 任务B的栈     │
+└────────────┴────────────┴──────────────┘
+                    ↓ 栈不够深,保存现场继续向下压
+                    ↓ ✂✂✂ 越过栈底 ✂✂✂
+     保存的 R4~R11 写进了邻居的 TCB/栈 → 数据被改
+                    ↓
+     A 恢复时:弹出的寄存器已是脏值 / B 的栈被改
+                    ↓
+     PC 装进乱地址 → HardFault / 更惨:静默数据错乱(不崩溃,只算错)</div>
+
+        <h2>动手玩:这个栈够不够用?</h2>
+        <p>任务 A 的最深调用链需要 <b>25 字</b>局部变量,任意时刻可能被中断打断再触发切换,
+        需要保存 <b>硬件 8 字 + 软件 9 字</b>(勾选 FPU 后,硬件再多压 S0~S15+FPSCR 17 字,软件再多压 S16~S31 16 字,共 33 字)。拖滑块给它分配栈,看会不会出事:</p>
+
+        <div class="slider-row">
+            <label>分配栈大小:<b id="ovfSize">36</b> 字</label>
+            <input type="range" id="ovfSlider" min="24" max="64" value="36" oninput="ovfUpdate()">
+            <label><input type="checkbox" id="ovfFpu" onchange="ovfUpdate()"> 任务里用了 float(开 FPU)</label>
+        </div>
+        <div class="legend">
+            <span><span class="dot" style="background:#4299e1"></span>A 自己的栈</span>
+            <span><span class="dot" style="background:#ed64a6"></span>需求水位线</span>
+            <span><span class="dot" style="background:#fc8181"></span>越界写入区(踩邻居)</span>
+            <span><span class="dot" style="background:#a0aec0"></span>邻居(别的任务)</span>
+        </div>
+        <div class="ovf-strip" id="ovfStrip"></div>
+        <div class="status" id="ovfStatus"></div>
+
+        <h2>巡检三件套(工程日常)</h2>
+        <div class="code-block"><span class="cm">/* ① FreeRTOSConfig.h:开溢出检测(方案2=建栈时填 0xA5,每次切换校验栈末尾,开销小) */</span>
+<span class="kw">#define</span> <span class="ty">configCHECK_FOR_STACK_OVERFLOW</span>   <span class="num">2</span>
+
+<span class="cm">/* ② 溢水回调:内核发现溢出时调用你——名字必须叫这个 */</span>
+<span class="kw">void</span> <span class="fn">vApplicationStackOverflowHook</span>(TaskHandle_t xTask, <span class="kw">char</span> *pcTaskName)
+{
+    <span class="fn">SEGGER_RTT_printf</span>(<span class="num">0</span>, <span class="ty">"STACK OVF: %s\n"</span>, pcTaskName);
+    <span class="fn">taskDISABLE_INTERRUPTS</span>();  <span class="kw">for</span>(;;);
+}
+
+<span class="cm">/* ③ 日常巡检:历史最小剩余(字)——越小越危险,&lt;16 字就该扩栈(本项目的经验值) */</span>
+UBaseType_t left = <span class="fn">uxTaskGetStackHighWaterMark</span>(xSensorTaskHandle);</div>
+
+        <div class="tip need">
+            <b>F411 开 FPU 的代价:</b>只要任务里摸过 float,切换时硬件多压 S0~S15+FPSCR 17 字(68 字节),PendSV 再补压 S16~S31 16 字(64 字节),一共多 33 字。
+            CubeMX 勾了 FPU 后,每个可能跑浮点的任务最小栈都要按"+33 字"预算——
+            这是最容易被忽略的隐性开销。
+        </div>
+
+        <div class="tip need">
+            <b>另一条边界(面试爱考):</b>切换前后内核用 BASEPRI 寄存器屏蔽"可调用内核 API 的那层中断"
+            (阈值 = configMAX_SYSCALL_INTERRUPT_PRIORITY),不是 PRIMASK 全关——
+            留出更高优先级中断保持硬实时。推论:<b>优先级数字小于该阈值的中断里,禁止调用任何
+            FromISR API</b>(会在内核搬就绪链表时插进来,数据结构被撕)。
+        </div>
+
+        <h2>串回项目与后续主题</h2>
+        <table>
+            <tr><th>连接点</th><th>怎么接上</th></tr>
+            <tr><td>手表低功耗</td><td>所有任务处理完就睡(Wait portMAX_DELAY)→ 反复走这套切换 → CPU 落到 idle → WFI 睡眠</td></tr>
+            <tr><td>cmBacktrace</td><td>HardFault 栈回溯解析的正是这个"硬件8字+软件9字"栈帧,拿回 PC/LR 定位死机点</td></tr>
+            <tr><td>SystemView</td><td>可视化的事件流,每一次切换/通知/阻塞都是一条时间线上的色块</td></tr>
+            <tr><td>ADC+DMA</td><td>HT/TC 中断唤醒处理任务 = 场景1第③条路的实战:woken→PendSV→切任务</td></tr>
+        </table>
+
+        <div class="tip good">
+            <b>一句话收尾:</b>切换 = 把 CPU 现场完整存进旧任务私有栈 → 挑新任务 → 从新任务栈里完整装回;
+            "完整"靠硬件+软件接力保存全部寄存器,"不乱"靠全部切换只在最低优先级的 PendSV 一处执行。
+            想明白这两点,任务切换这一章就通了。
+        </div>
+
+        <div class="footer-nav">
+            <button onclick="go(3)">← 上一页</button>
+            <button onclick="alert('全剧终!按老规矩:合上页面给自己讲一遍五幕,讲不出来的那幕回来重看')">完</button>
+        </div>
+    </div>
+    </div>
+
+    <script>
+        const scenes = document.querySelectorAll('.scene');
+        const navBtns = document.querySelectorAll('.nav button');
+        function go(i) {
+            scenes.forEach((s, k) => s.classList.toggle('active', k === i));
+            navBtns.forEach((b, k) => b.classList.toggle('active', k === i));
+            window.scrollTo(0, 0);
+        }
+
+        /* ============ 单步切换模拟器 ============ */
+        const A_LV = 7, HW = 8, SW = 9;   /* 局部变量层/硬件帧/软件帧字数 */
+        let simStepIdx = -1;
+        const stackAEl = document.getElementById('stackA');
+        const stackBEl = document.getElementById('stackB');
+        const capHtml = '<div class="cap">高地址 ▲ …局部变量…</div>';
+
+        function mkCell(cls, label) {
+            const d = document.createElement('div');
+            d.className = 'cell ' + cls;
+            d.textContent = label;
+            return d;
+        }
+        function fillStack(el, cells) {
+            el.innerHTML = capHtml;
+            cells.forEach(c => el.appendChild(mkCell(c.cls, c.label)));
+            el.appendChild(Object.assign(document.createElement('div'),
+                { className: 'cap', textContent: '▼ 栈顶(低地址)' }));
+        }
+        function cpuRender(tcb, psp, r4, pc, hi) {
+            const rows = [
+                ['pxCurrentTCB', tcb],
+                ['PSP 指向', psp],
+                ['R4~R11', r4],
+                ['PC(断点)', pc],
+                ['LR(EXC_RET)', '0xFFFFFFFD']
+            ];
+            document.getElementById('cpuPanel').innerHTML = rows.map(([k, v], i) =>
+                `<div class="row${hi & (1 << i) ? ' upd' : ''}"><span class="k">${k}</span><span class="v">${v}</span></div>`).join('');
+        }
+        function litAsm(ids) {
+            for (let i = 0; i < 10; i++)
+                document.getElementById('a' + i).classList.toggle('lit', ids.includes(i));
+        }
+        function simReset() {
+            simStepIdx = -1;
+            const lvA = Array.from({length: A_LV}, (_, i) => ({cls: 'lv', label: '局部' + (A_LV - i)}));
+            fillStack(stackAEl, lvA);
+            const cellsB = [...Array.from({length: A_LV}, (_, i) => ({cls: 'lv', label: '局部' + (A_LV - i)})),
+                ...Array.from({length: HW}, (_, i) => ({cls: 'hw', label: '硬件帧·' + (HW - i)})),
+                ...Array.from({length: SW}, (_, i) => ({cls: 'sw', label: '软件帧·' + (SW - i)}))];
+            fillStack(stackBEl, cellsB);
+            litAsm([]);
+            cpuRender('A(优先级1)', 'A栈顶', 'A_r4 … A_r11', '0x0800_1234', 0);
+            document.getElementById('simStatus').textContent =
+                '点「下一步」开始:任务A(优先级1)运行中,任务B(优先级2)在就绪表等待';
+            document.getElementById('simStatus').style.color = '#4a5568';
+            document.getElementById('simBtn').disabled = false;
+            document.getElementById('simBtn').textContent = '下一步 ▶';
+        }
+        function curCells(el) {
+            return [...el.querySelectorAll('.cell')].map(c => ({cls: c.className.replace('cell ', ''), label: c.textContent}));
+        }
+        function simStep() {
+            simStepIdx++;
+            const st = document.getElementById('simStatus');
+            const btn = document.getElementById('simBtn');
+            const steps = [
+                { /* 0 */
+                  run() {
+                    litAsm([]);
+                    st.textContent = '① A 调用 vTaskDelay(100):A 从就绪表摘下、挂到延时链表。注意:此刻还没发生任何切换!';
+                  } },
+                { /* 1 */
+                  run() {
+                    litAsm([]);
+                    st.textContent = '② portYIELD():往 NVIC 的 ICSR 写 PENDSVSET 位——只是递了申请。PendSV 已挂起,等执行';
+                  } },
+                { /* 2 */
+                  run() {
+                    const c = curCells(stackAEl);
+                    for (let i = 0; i < HW; i++) c.push({cls: 'hw', label: '硬件·' + (HW - i)});
+                    fillStack(stackAEl, c);
+                    cpuRender('A(优先级1)', 'A栈顶(-8)', 'A_r4 … A_r11', '0x0800_1234', 0b10);
+                    st.textContent = '③ 进入 PendSV:硬件自动把 xPSR,PC,LR,R12,R3~R0 压入 A 的栈(8字)——这段不在汇编里,是 CPU 送的';
+                  } },
+                { /* 3 */
+                  run() {
+                    const c = curCells(stackAEl);
+                    for (let i = 0; i < SW; i++) c.push({cls: 'sw', label: '软件·' + (SW - i)});
+                    fillStack(stackAEl, c);
+                    litAsm([0, 1]);
+                    cpuRender('A(优先级1)', 'A栈顶(-17)', 'A_r4 … A_r11', '0x0800_1234', 0b10);
+                    st.textContent = '④ mrs r0,psp + stmdb r0!,{r4-r11,r14}:软件补存 R4~R11+EXC_RETURN(9字)。A 的现场至此完整,栈顶即将存进 A 的 TCB';
+                  } },
+                { /* 4 */
+                  run() {
+                    litAsm([3, 4, 5]);
+                    cpuRender('B(优先级2)', 'A栈顶(存入TCB)', 'A_r4 … A_r11', '0x0800_1234', 1);
+                    st.textContent = '⑤ bl vTaskSwitchContext:扫就绪表,最高优先级是 B → pxCurrentTCB = B。接着从 B 的 TCB 取出它当年的栈顶';
+                  } },
+                { /* 5 */
+                  run() {
+                    let c = curCells(stackBEl);
+                    c = c.slice(0, c.length - SW);
+                    fillStack(stackBEl, c);
+                    litAsm([6, 7]);
+                    cpuRender('B(优先级2)', 'B栈顶', 'B_r4 … B_r11', '0x0800_1234', 0b100);
+                    st.textContent = '⑥ ldr r0,[r1] 取 B 的栈顶 / ldmia 弹出 B 的 R4~R11:CPU 寄存器换上 B 的值,B 的软件帧从栈上消失';
+                  } },
+                { /* 6 */
+                  run() {
+                    let c = curCells(stackBEl);
+                    c = c.slice(0, c.length - HW);
+                    fillStack(stackBEl, c);
+                    litAsm([8, 9]);
+                    cpuRender('B(优先级2)', 'B栈(局部层顶)', 'B_r4 … B_r11', '0x0800_5678', 0b1010);
+                    st.textContent = '⑦ msr psp,r0:PSP 指向 B 栈硬件帧 / bx r14 异常返回:硬件自动弹出 xPSR,PC,LR,R12,R3~R0';
+                  } },
+                { /* 7 */
+                  run() {
+                    litAsm([]);
+                    st.textContent = '⑧ PC 装入 B 上次的断点(0x0800_5678)——B 原地复活!而 A 的现场完整躺在 A 的栈里,等延时到期后同样这条路切回来';
+                    st.style.color = '#2f855a';
+                    btn.disabled = true;
+                    btn.textContent = '✔ 演示完(重置可重放)';
+                  } }
+            ];
+            if (simStepIdx >= steps.length) return;
+            if (simStepIdx < steps.length - 1) btn.textContent = '下一步 ▶(' + (simStepIdx + 1) + '/7)';
+            steps[simStepIdx].run();
+        }
+        simReset();
+
+        /* ============ 栈溢出判定演示 ============ */
+        const NEED_BASE = 25 + 8 + 9;   /* 调用链25 + 硬件8 + 软件9 = 42 */
+        function ovfUpdate() {
+            const n = +document.getElementById('ovfSlider').value;
+            const fpu = document.getElementById('ovfFpu').checked;
+            const need = NEED_BASE + (fpu ? 33 : 0);   /* 硬件 S0~S15+FPSCR 17 字 + 软件 S16~S31 16 字 */
+            document.getElementById('ovfSize').textContent = n;
+            const strip = document.getElementById('ovfStrip');
+            const total = Math.max(n, need) + 6;
+            let html = '';
+            for (let i = 0; i < total; i++) {
+                if (i === need) html += '<div class="ovf-cell needmark" title="需求水位线">▲</div>';
+                else if (i < n) html += `<div class="ovf-cell mine" title="自己的栈">${i}</div>`;
+                else if (i < need) html += `<div class="ovf-cell stolen" title="越界写入!踩到邻居">✗</div>`;
+                else html += '<div class="ovf-cell other" title="邻居任务的内存"></div>';
+            }
+            strip.innerHTML = html;
+            const st = document.getElementById('ovfStatus');
+            if (n >= need) {
+                st.innerHTML = `✅ 安全:需求 ${need} 字 ≤ 分配 ${n} 字,余量 ${n - need} 字(即 High Water Mark 的含义)`;
+                st.style.color = '#2f855a';
+            } else {
+                st.innerHTML = `❌ 溢出:需求 ${need} 字 > 分配 ${n} 字,最深处有 ${need - n} 字写入邻居区域` +
+                    (fpu ? '(FPU 的 33 字往往就是压垮骆驼的最后一把)' : '') +
+                    ' → 轻则 HardFault,重则静默数据错乱';
+                st.style.color = '#c53030';
+            }
+        }
+        ovfUpdate();
+    </script>
+</body>
+</html>

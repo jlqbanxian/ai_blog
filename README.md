@@ -40,6 +40,8 @@
 │   └── app.js            启动入口、主题切换、搜索框、移动端菜单等交互
 ├── posts/                文章正文（Markdown）
 │   └── images/           文章里用到的图片
+├── pages/                文章的配套页面：独立的静态页面，不在路由里，例如上下文切换的单步切换模拟器
+├── blogs/                部分文章的笔记原稿，只作存档，不参与站点渲染；线上显示的是 posts/ 里转换后的版本
 ├── assets/lib/           第三方库的本地副本：marked、highlight.js
 ├── .nojekyll             让 GitHub Pages 跳过 Jekyll 处理（不要删除）
 └── .gitignore

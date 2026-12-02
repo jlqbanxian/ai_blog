@@ -5,7 +5,7 @@
 
 > 状态：适用 FreeRTOS V11.3.0（RVDS/ARM_CM4F 移植层）；2026-11-20 复核定稿，修订明细见坑栏末尾。
 
-> 背景限定：单核 STM32F411、抢占式调度、RVDS/ARM_CM4F 非 MPU 移植层；寄存器与栈布局细节以 [m19 深入专题](#/article/m19-cm4f-context-switch)为准。
+> 背景限定：单核 STM32F411、抢占式调度、RVDS/ARM_CM4F 非 MPU 移植层；寄存器与栈布局细节以 [上下文切换专题](#/article/cortex-m4f-context-switch)为准。
 
 ## 1. 是什么：四态、规则、三要素
 
@@ -21,38 +21,38 @@
 
 - **运行 Running**：正在占用 CPU；
 - **就绪 Ready**：随时能跑，就差 CPU——⭐ **被抢占进的是这里**；
-- **阻塞 Blocked**：**只有自己调了阻塞 API** 才进来，在等事件或延时。有限等待到点自动回就绪；等待类 API 传 `portMAX_DELAY` 且 `INCLUDE_vTaskSuspend=1`（L5 已开）才是真无限等待——注意 **`vTaskDelay(portMAX_DELAY)` 仍是有限 tick 延时**（1kHz 下约 49.7 天），"无限"只属于带超时参数的等待 API；
+- **阻塞 Blocked**：**只有自己调了阻塞 API** 才进来，在等事件或延时。有限等待到点自动回就绪；等待类 API 传 `portMAX_DELAY` 且 `INCLUDE_vTaskSuspend=1`（本工程已开）才是真无限等待——注意 **`vTaskDelay(portMAX_DELAY)` 仍是有限 tick 延时**（1kHz 下约 49.7 天），"无限"只属于带超时参数的等待 API；
 - **挂起 Suspended**：被 `vTaskSuspend` 冻结，无超时，`vTaskResume` / `xTaskResumeFromISR` 解。
 
 ### 调度规则
 
 1. **抢占式**：永远运行最高优先级的就绪任务——**一就绪就尽快切，不必等下一个 tick**（实际执行时刻受临界区、调度器挂起 `vTaskSuspendAll()`、中断嵌套影响，不是零延迟）；
-2. **时间片轮转**：**同**优先级多个就绪任务，每 tick 轮换一次（`configUSE_TIME_SLICING=1`，L5 已开）；但同优先级之间也可因主动让出（`taskYIELD()`）、当前任务阻塞或被挂起，触发**不依赖 tick** 的切换——实际执行时刻仍受前述条件限制（临界区、调度器挂起、中断嵌套）；
-3. **SysTick 与 PendSV 的分工**：SysTick 推进时间和超时处理（延时到期、时间片轮换）；PendSV 专职上下文切换，配最低异常优先级——为什么这么设计 → [m19](#/article/m19-cm4f-context-switch)；
+2. **时间片轮转**：**同**优先级多个就绪任务，每 tick 轮换一次（`configUSE_TIME_SLICING=1`，本工程已开）；但同优先级之间也可因主动让出（`taskYIELD()`）、当前任务阻塞或被挂起，触发**不依赖 tick** 的切换——实际执行时刻仍受前述条件限制（临界区、调度器挂起、中断嵌套）；
+3. **SysTick 与 PendSV 的分工**：SysTick 推进时间和超时处理（延时到期、时间片轮换）；PendSV 专职上下文切换，配最低异常优先级——为什么这么设计 → [上下文切换专题](#/article/cortex-m4f-context-switch)；
 4. **空闲任务（Idle）**：优先级 0 的系统任务，没别人可跑时顶上（可挂钩子做低功耗/回收）。
 
-⭐ 一句提醒：冲突的条件是**"FreeRTOS 接管 SysTick 后没有继续维护 HAL 时基"**——此时 `HAL_Delay` 等 HAL 超时函数可能卡住；"时基仍是 SysTick"本身不必然冲突。本工程用 TIM10 维护 HAL 时基，原理见 m15 移植篇；任务中的可阻塞延时优先使用 RTOS 延时 API（`vTaskDelay` / `vTaskDelayUntil`）——`HAL_Delay` 是忙等不让出。
+⭐ 一句提醒：冲突的条件是**"FreeRTOS 接管 SysTick 后没有继续维护 HAL 时基"**——此时 `HAL_Delay` 等 HAL 超时函数可能卡住；"时基仍是 SysTick"本身不必然冲突。本工程用 TIM10 维护 HAL 时基；任务中的可阻塞延时优先使用 RTOS 延时 API（`vTaskDelay` / `vTaskDelayUntil`）——`HAL_Delay` 是忙等不让出。
 
 ### 任务三要素与栈堆边界
 
 | 要素 | 含义 | 决定什么 |
 | --- | --- | --- |
 | 任务函数 | `void f(void *arg)`，不能直接返回 | 任务做什么 |
-| 优先级 | 0（最低）~ configMAX_PRIORITIES-1（L5=5，即 0~4） | 谁先跑（数值越大越高，**与 NVIC 相反**） |
+| 优先级 | 0（最低）~ configMAX_PRIORITIES-1（本工程为 5，即 0~4） | 谁先跑（数值越大越高，**与 NVIC 相反**） |
 | 栈 | 每任务私有 | 调用深度/局部变量 |
 
 栈（每任务私有）管函数调用与局部变量；**FreeRTOS 管理的堆**（heap_4，`configTOTAL_HEAP_SIZE`=17KB）供 `xTaskCreate`/`xQueueCreate` 等 create 系列 API 分配——它**不是"全系统的堆"**：LVGL 另有自己的 24KB 内存池（`lv_conf.h` 的 `LV_MEM_SIZE`），互不相干。静态创建 `xTaskCreateStatic` 不碰堆，量产常用。
 
 ## 2. 为什么用（一段说完）
 
-裸机同样能用中断 + 状态机组织出非阻塞的逻辑，RTOS 不是唯一解。它买到的是三样：**阻塞式等待近零成本**（等事件不烧 CPU，代码还能写成顺序结构）；**优先级显式化**（谁重要谁先跑，加功能不用重排全局）；**模块独立**（独立栈、独立状态，经队列/通知协作，可独立开发调试）。代价：每任务独立栈吃 RAM（8 任务 × 512B 就 4KB 起步）、切换与 tick 心跳有固定成本（µs 级硬实时要评估）、并发 bug（竞态/死锁/优先级反转）比顺序逻辑 bug 更难查——跨任务共享数据要讲纪律（→ [m17 通信篇](#/article/m17-ipc-compare)）。
+裸机同样能用中断 + 状态机组织出非阻塞的逻辑，RTOS 不是唯一解。它买到的是三样：**阻塞式等待近零成本**（等事件不烧 CPU，代码还能写成顺序结构）；**优先级显式化**（谁重要谁先跑，加功能不用重排全局）；**模块独立**（独立栈、独立状态，经队列/通知协作，可独立开发调试）。代价：每任务独立栈吃 RAM（8 任务 × 512B 就 4KB 起步）、切换与 tick 心跳有固定成本（µs 级硬实时要评估）、并发 bug（竞态/死锁/优先级反转）比顺序逻辑 bug 更难查——跨任务共享数据要讲纪律（→ [任务间通信篇](#/article/freertos-ipc-compare)）。
 
 ## 3. 怎么用
 
 ### 创建契约（四条都要落）
 
 ```c
-/* L5 任务封装走原生 API（栈单位=字，×4=字节）*/
+/* 本工程的任务封装走原生 API（栈单位=字，×4=字节）*/
 if (xTaskCreate(led_Task_Func, "led", 128, NULL, 2, &ledTaskHandle) != pdPASS) {
     /* 创建失败要有处理——堆不够时它真的会失败 */
 }
@@ -97,9 +97,9 @@ void led_Task_Func(void *argument)
 
 ### 运行体检与优先级设计
 
-- 运行时体检（栈/堆水位、错误钩子、负载统计）已整理成 [m18 任务观察笔记](#/article/m18-task-observability)（四层证据框架），此处不重复；
+- 运行时体检（栈/堆水位、错误钩子、负载统计）已整理成 [任务观察笔记](#/article/freertos-task-observability)（四层证据框架），此处不重复；
 - 优先级设计**示例**（非规则）：采集（高）→ 处理（中）→ 显示/日志（低）→ 监控（最低）——实际要结合**响应时限、运行时间、阻塞情况**确定；别全挤一个档位，时间片轮转是兜底不是设计；
-- 一句提醒：优先级反转（低持锁、高等锁、中抢跑）用互斥量的优先级继承**减轻**——原理与边界见 [m17](#/article/m17-ipc-compare)。
+- 一句提醒：优先级反转（低持锁、高等锁、中抢跑）用互斥量的优先级继承**减轻**——原理与边界见 [任务间通信篇](#/article/freertos-ipc-compare)。
 
 ## 4. 完整案例：A（优先级 1）运行中，B（优先级 3）就绪
 
@@ -109,7 +109,7 @@ B 就绪的常见来源：任务调了唤醒类 API / ISR 调对应 FromISR 版 
 
 **路径 B：中断上下文唤醒**——外设 ISR 打断 A，调 `xQueueSendFromISR(q, &item, &woken)` → B 就绪（进 ISR 时先 `woken = pdFALSE`，是否请求切换由它的结果决定）→ `portYIELD_FROM_ISR(woken)` **在 ISR 内当场**置 PendSV 挂起位 → PendSV 是最低异常优先级，等当前中断及其嵌套全部退出后才执行——从请求到执行有延迟，不是"退出瞬间"。
 
-**切换本体 = 保存—选择—恢复**：硬件自动压基本帧 → PendSV 汇编补存软件帧、把栈顶记进 TCB → 换 `pxCurrentTCB` → 恢复新任务软件帧、异常返回时硬件弹基本帧。寄存器级逐拍、栈布局图、首次启动路径 → [m19 深入专题](#/article/m19-cm4f-context-switch)。
+**切换本体 = 保存—选择—恢复**：硬件自动压基本帧 → PendSV 汇编补存软件帧、把栈顶记进 TCB → 换 `pxCurrentTCB` → 恢复新任务软件帧、异常返回时硬件弹基本帧。寄存器级逐拍、栈布局图、首次启动路径 → [上下文切换专题](#/article/cortex-m4f-context-switch)。
 
 **A 最后是就绪态**：被抢 CPU ≠ 在等资源；只有自己调了阻塞 API 才进阻塞。
 
@@ -132,7 +132,7 @@ B 就绪的常见来源：任务调了唤醒类 API / ISR 调对应 FromISR 版 
 ### 修订记录
 
 - 2026-11-18 速览卡结构化；11-19 对照 RVDS/ARM_CM4F 移植层源码复审；
-- 2026-11-20 重组定稿：寄存器级拆出 [m19](#/article/m19-cm4f-context-switch)；勘误——`vTaskSuspendAll()`、return 陷阱（`prvTaskExitError`）、`portMAX_DELAY` 双语义、PendSV 抢占正确性、17KB 堆归属（LVGL 另有 24KB 池）、两套 API 改"对照"、删"同 tick 内/退出瞬间"绝对时序承诺；
+- 2026-11-20 重组定稿：寄存器级拆出 [上下文切换专题](#/article/cortex-m4f-context-switch)；勘误——`vTaskSuspendAll()`、return 陷阱（`prvTaskExitError`）、`portMAX_DELAY` 双语义、PendSV 抢占正确性、17KB 堆归属（LVGL 另有 24KB 池）、两套 API 改"对照"、删"同 tick 内/退出瞬间"绝对时序承诺；
 - 同日三轮收尾："有阻塞点"改为"实际进入阻塞态"（队列常满仍饿死、`taskYIELD()` 不解低优饥饿、一次性任务可自删）；HAL 时基冲突改写为必要条件（接管后未维护时基）；案例统一（A 调用、FromISR 参数补全、`woken` 初始化）；时间片轮转补 `configUSE_TIME_SLICING` 与同优先级不等 tick 的切换；CMSIS 内存来源措辞收紧；
 - 同日四轮文字收尾：坑栏饿死场景统一为"消费者队列持续有数据、接收调用不发生阻塞"（避免与发送端队满阻塞混淆）；同优先级切换措辞去掉"立刻"保证。
 
