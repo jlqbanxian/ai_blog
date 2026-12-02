@@ -92,6 +92,38 @@ const SITE_CONFIG = {
    */
   posts: [
     {
+      slug: 'm09-rtos-task',
+      title: 'FreeRTOS 任务与调度',
+      date: '2026-12-02',
+      category: '嵌入式',
+      tags: ['FreeRTOS', 'RTOS', '任务', '调度', '学习笔记'],
+      excerpt: '任务 = 带独立栈的执行流；调度器永远切向最高优先级的就绪者；阻塞 = 等待时不烧 CPU，让给别人跑。附任务切换的完整案例、常见坑与自测题。',
+    },
+    {
+      slug: 'm17-ipc-compare',
+      title: 'FreeRTOS 任务间通信：六种方式选型对比',
+      date: '2026-12-02',
+      category: '嵌入式',
+      tags: ['FreeRTOS', 'RTOS', '队列', '任务通信', '学习笔记'],
+      excerpt: '遇到什么需求选什么：每条消息都要、只要最新的、要次数、要组合条件、要保护共享资源，答案各不相同。队列、任务通知、信号量、互斥量、事件组的选型与边界。',
+    },
+    {
+      slug: 'm18-task-observability',
+      title: '任务观察：活着 → 健康 → 负载与调度 → 时序 四层证据',
+      date: '2026-12-02',
+      category: '嵌入式',
+      tags: ['FreeRTOS', 'RTOS', '调试', '学习笔记'],
+      excerpt: '观察一个 RTOS 系统分四层：活着、健康、负载与调度、时序。每种手段先分清测量来源、时间基准和输出通道，再问它能证明什么、不能证明什么。',
+    },
+    {
+      slug: 'm19-cm4f-context-switch',
+      title: 'Cortex-M4F 上下文切换：源码级深挖',
+      date: '2026-12-02',
+      category: '嵌入式',
+      tags: ['FreeRTOS', 'Cortex-M', '上下文切换', '学习笔记'],
+      excerpt: '按 RVDS/ARM_CM4F 移植层的 PendSV 汇编逐条指令走一遍上下文切换：硬件压基本帧，软件补压 R4~R11 和 EXC_RETURN，新任务靠预置栈帧启动。',
+    },
+    {
       slug: 'hello-world',
       title: '你好，世界：博客的第一篇文章',
       date: '2026-11-26',
