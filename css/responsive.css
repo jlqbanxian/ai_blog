@@ -1,6 +1,6 @@
 /* ==========================================================================
    responsive.css — 不同屏幕尺寸下的布局调整，以及打印样式
-   断点：1024px 及以上显示右侧栏；768px 及以下切换为移动端导航
+   断点：1024px 起分类进入侧栏；768px 及以下使用移动导航和列表搜索
    ========================================================================== */
 
 /* ---------- 平板：加大页面留白 ---------- */
@@ -8,10 +8,11 @@
 @media (min-width: 768px) {
   :root {
     --gutter: 32px;
+    --footer-gap: var(--space-16);
   }
 
   .main-content {
-    padding: var(--space-10) var(--gutter);
+    padding: var(--space-10) var(--gutter) var(--footer-gap);
   }
 }
 
@@ -33,7 +34,46 @@
   }
 }
 
-/* ---------- 手机：侧栏移到列表下方，导航折叠成菜单按钮 ---------- */
+/* 单栏时先选分类，再看结果。标签云留在列表下方。 */
+@media (width < 1024px) {
+  .home-categories:not(:empty) {
+    display: block;
+    margin-bottom: var(--space-4);
+  }
+
+  .home-category-filter .category-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .home-category-filter li {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* 分类做成和卡片上分类标签同一家族的胶囊：描边的是可以点的筛选项，实底浅蓝的是文章自带的分类 */
+  .home-category-filter .category-item {
+    min-height: 44px;
+    padding: var(--space-2) var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+  }
+
+  .home-category-filter .category-item:hover,
+  .home-category-filter .category-item.is-active {
+    background: var(--color-accent-soft);
+    border-color: var(--color-brand-blue);
+  }
+
+  /* 分类已经放到列表前面，侧栏里那份不再显示 */
+  .sidebar-categories {
+    display: none;
+  }
+}
+
+/* ---------- 手机：列表搜索可见，导航折叠成菜单按钮 ---------- */
 
 @media (max-width: 768px) {
   :root {
@@ -46,13 +86,45 @@
     display: none;
   }
 
-  /* 导航栏放不下的搜索框改到展开的菜单里 */
+  .home-search {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+  }
+
+  .home-search label {
+    flex: none;
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .home-search input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: var(--space-2) var(--space-3);
+    font: inherit;
+    font-size: 1rem;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+  }
+
+  .home-search input::placeholder {
+    color: var(--color-text-muted);
+  }
+
+  /* 阅读页也可通过移动菜单打开全站搜索。 */
   .nav-mobile-search {
     display: block;
   }
 
+  /* 输入框用 16px：iOS Safari 聚焦小于 16px 的输入框时会自动放大整个页面 */
   .nav-mobile-search .nav-search-input {
     min-height: 44px;
+    font-size: 1rem;
   }
 
   /* 触屏上给主题按钮足够的点击面积 */
@@ -103,6 +175,11 @@
     background: rgb(17 50 89);
   }
 
+  /* 菜单里是竖排的大按钮，当前页面用底色标出，不画下划线 */
+  .nav-link::after {
+    content: none;
+  }
+
   .card {
     padding: var(--space-4);
   }
@@ -117,20 +194,29 @@
     font-size: 13px;
   }
 
-  /* 「返回首页」和面包屑各占一行，避免长标题把路径挤成一个字一行 */
+  /* 表格在窄屏上收紧单元格的内边距：四列表格光内边距就要占掉四成宽度 */
+  .article-content th,
+  .article-content td {
+    padding: 10px;
+  }
+
+  .article-content th:first-child,
+  .article-content td:first-child {
+    min-width: calc(3.5em + 22px); /* 手机上第一列留三个字就够，余下的宽度让给其它列 */
+  }
+
   .article-breadcrumb {
-    flex-direction: column;
-    align-items: flex-start;
+    padding-bottom: var(--space-2);
+    margin-bottom: var(--space-4);
   }
 
   .article-toc {
-    padding: var(--space-3) var(--space-4);
+    padding-inline: var(--space-4);
   }
 
   /* 手机上把能点的东西放大到手指点得中的大小（高度尽量做到 44px 左右） */
   .article-toc-link {
     padding: 11px 12px;
-    font-size: 0.9375rem;
   }
 
   .tag,
@@ -143,8 +229,7 @@
   }
 
   .card-category {
-    padding: 14px 12px;
-    font-size: 0.75rem;
+    padding: 13px 12px;
     line-height: 1.4;
   }
 
@@ -165,11 +250,11 @@
     font-size: 0.8125rem;
   }
 
-  /* 面包屑里的链接是行内文字：用负外边距把可点范围向上下各撑开，不改变这一行的高度 */
   .breadcrumb-path a {
-    display: inline-block;
-    margin: -13px 0;
-    padding: 13px 2px;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: 2px;
   }
 
   .filter-bar-clear {
@@ -194,10 +279,6 @@
 
   .state-block {
     padding: var(--space-10) var(--space-2);
-  }
-
-  .footer {
-    padding: var(--space-8) var(--gutter);
   }
 }
 
@@ -255,7 +336,6 @@
   .hero-detail {
     grid-area: detail;
     margin-top: 0;
-    font-size: 0.9375rem;
   }
 
   .hero-stats {
@@ -288,7 +368,7 @@
   }
 
   .main-content {
-    padding: var(--space-5) var(--gutter);
+    padding: var(--space-5) var(--gutter) var(--footer-gap);
   }
 
   .section-heading-title {
@@ -324,9 +404,12 @@
   .back-to-top,
   .sidebar,
   .filter-bar,
+  .home-categories,
+  .home-search,
   .article-breadcrumb,
   .article-toc,
   .post-nav,
+  .scroll-spacer,
   .code-copy,
   .skip-link {
     display: none !important;

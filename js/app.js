@@ -3,7 +3,6 @@
  */
 (() => {
   const app = document.getElementById('app');
-  const searchInput = document.getElementById('searchInput');
   const searchInputMobile = document.getElementById('searchInputMobile');
   const navMenu = document.getElementById('navMenu');
   const mobileToggle = document.getElementById('mobileToggle');
@@ -11,6 +10,8 @@
   const themeToggle = document.getElementById('themeToggle');
   const skipLink = document.getElementById('skipLink');
   const SEARCH_DELAY = 150; // 停止输入片刻后再搜索，不必每敲一个字就重新渲染一次列表
+  const searchSelector = 'input[data-article-search]';
+  let searchTimer = 0;
 
   /* ------------------------------ 启动自检 ------------------------------ */
 
@@ -137,10 +138,13 @@
       else link.removeAttribute('aria-current');
     });
 
-    // 搜索框始终反映当前页面的搜索条件（比如按「后退」回到搜索结果页时）
+    removeScrollSpacer(); // 上一篇文章为目录跳转补的页尾空间不留到下一页
+
+    // 导航后以地址为准，取消上个页面还没提交的输入。
+    window.clearTimeout(searchTimer);
     const keyword = path === '/' ? String(query.q || '').trim() : '';
-    [searchInput, searchInputMobile].forEach((input) => {
-      if (input && input.value.trim() !== keyword) input.value = keyword;
+    document.querySelectorAll(searchSelector).forEach((input) => {
+      if (input.value.trim() !== keyword) input.value = keyword;
     });
 
     updateBackToTop();
@@ -158,34 +162,52 @@
     Router.replace(Blog.homeUrl({ ...filters, q: keyword }));
   }
 
-  let searchTimer = 0;
-  [searchInput, searchInputMobile].forEach((input) => {
-    if (!input) return;
+  function isSearchInput(target) {
+    return target instanceof HTMLInputElement && target.matches(searchSelector);
+  }
 
-    input.addEventListener('input', () => {
-      window.clearTimeout(searchTimer);
-      const value = input.value;
-      searchTimer = window.setTimeout(() => applySearch(value), SEARCH_DELAY);
-    });
+  function queueSearch(input) {
+    window.clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(() => {
+      if (input.isConnected) applySearch(input.value);
+    }, SEARCH_DELAY);
+  }
 
-    input.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter') return;
-      window.clearTimeout(searchTimer);
-      applySearch(input.value);
-      if (input === searchInputMobile) {
-        setMobileMenu(false);
-        input.blur();
-      }
-      event.preventDefault();
-    });
+  // 首页搜索框由路由创建。三个入口共用输入处理，并等待中文输入法选字。
+  document.addEventListener('compositionstart', (event) => {
+    if (isSearchInput(event.target)) window.clearTimeout(searchTimer);
+  });
+  document.addEventListener('compositionend', (event) => {
+    if (isSearchInput(event.target)) queueSearch(event.target);
+  });
+  document.addEventListener('input', (event) => {
+    if (isSearchInput(event.target) && !event.isComposing) queueSearch(event.target);
+  });
+  document.addEventListener('keydown', (event) => {
+    const input = event.target;
+    if (event.key !== 'Enter' || event.isComposing || !isSearchInput(input)) return;
+    window.clearTimeout(searchTimer);
+    applySearch(input.value);
+    if (input === searchInputMobile) {
+      setMobileMenu(false);
+      const heading = document.getElementById('homeListTitle');
+      if (heading) heading.focus({ preventScroll: true });
+    }
+    event.preventDefault();
   });
 
   /* ------------------------------ 移动端菜单 ----------------------------- */
 
   function setMobileMenu(open) {
+    const focusWasInMenu = navMenu.contains(document.activeElement);
     navMenu.classList.toggle('open', open);
     mobileToggle.setAttribute('aria-expanded', String(open));
     mobileToggle.setAttribute('aria-label', open ? '关闭菜单' : '打开菜单');
+
+    // 菜单在 DOM 中位于按钮之前：打开后把焦点送进去，否则下一次 Tab 会跳过整份菜单。
+    // 关闭时如果焦点还在菜单里，把它还给按钮，避免留在已隐藏的搜索框或链接上。
+    if (open) navMenu.querySelector('.nav-link')?.focus({ preventScroll: true });
+    else if (focusWasInMenu) mobileToggle.focus({ preventScroll: true });
   }
 
   mobileToggle.addEventListener('click', () => setMobileMenu(!navMenu.classList.contains('open')));
@@ -215,7 +237,7 @@
   }
 
   window.addEventListener('scroll', updateBackToTop, { passive: true });
-  backToTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  backToTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: scrollBehavior() }));
 
   /* ------------------------------ 正文交互 ------------------------------- */
 
@@ -271,11 +293,45 @@
     }, 1600);
   }
 
+  /**
+   * 页面末尾的可滚动空间。正文最后几个小节离页面底太近时，滚到底标题也到不了导航栏下方，
+   * 会被吸顶的导航栏挡住一截。差多少就在页脚下面临时补多少空白，换页时撤掉。
+   */
+  let scrollSpacer = null;
+
+  function ensureHeadingClearsNav(target, clearTop) {
+    const spacerHeight = scrollSpacer ? scrollSpacer.offsetHeight : 0;
+    const bare = document.documentElement.scrollHeight - window.innerHeight - spacerHeight; // 没有占位时能滚到的最大位置
+    const wanted = window.scrollY + target.getBoundingClientRect().top - clearTop; // 让标题停在导航栏下方要滚到的位置
+    // 至少保住当前的滚动位置：占位变矮时页面会突然往上跳
+    const height = Math.max(0, Math.ceil(Math.max(wanted - bare, window.scrollY - bare)));
+
+    if (!height) {
+      removeScrollSpacer();
+      return;
+    }
+    if (!scrollSpacer) {
+      scrollSpacer = document.createElement('div');
+      scrollSpacer.className = 'scroll-spacer';
+      scrollSpacer.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(scrollSpacer);
+    }
+    scrollSpacer.style.height = `${height}px`;
+  }
+
+  function removeScrollSpacer() {
+    if (!scrollSpacer) return;
+    scrollSpacer.remove();
+    scrollSpacer = null;
+  }
+
   /** 目录跳转：不能用 #标题，否则会把 hash 路由带到不存在的页面 */
   function jumpToHeading(link) {
     const target = document.getElementById(link.dataset.tocTarget);
     if (!target) return;
     target.setAttribute('tabindex', '-1');
+    // scroll-margin-top 是样式里为吸顶导航栏留出的距离（css/article.css）
+    ensureHeadingClearsNav(target, parseFloat(getComputedStyle(target).scrollMarginTop) || 0);
     target.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
     target.focus({ preventScroll: true });
   }

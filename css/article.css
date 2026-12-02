@@ -28,6 +28,7 @@
 
 .article-content p {
   margin-bottom: 1.25rem;
+  text-wrap: pretty; /* 段落末行尽量不留一两个字的孤行（浏览器不支持时自动忽略） */
 }
 
 /* 正文第一个元素的上方、最后一个元素的下方不再留白 */
@@ -53,6 +54,7 @@
   font-weight: 800;
   line-height: 1.4;
   color: var(--color-text-strong);
+  text-wrap: balance; /* 标题折行时两行分得均匀些 */
   /* 目录跳转时给吸顶导航栏留出空间 */
   scroll-margin-top: calc(var(--nav-height) + var(--space-4));
 }
@@ -128,10 +130,11 @@
 /* 引用
    -------------------------------------------------------------------------- */
 
+/* 引用块里往往是要读的重点（很多文章把速览、要点放在这里），文字用正文色，不用更浅的次要色 */
 .article-content blockquote {
   margin: 1.25rem 0;
   padding: 1rem 1.25rem;
-  color: var(--color-text-secondary);
+  color: var(--color-text);
   background: var(--color-quote-bg);
   border-left: 4px solid var(--color-brand-blue);
   border-radius: 0 var(--radius) var(--radius) 0;
@@ -152,6 +155,11 @@
   color: var(--color-code-text);
   background: var(--color-code-bg);
   border-radius: 4px;
+}
+
+/* 代码块里的 Markdown 标题行（```markdown 代码里的 ## 标题）：主题给的深蓝色在这块的底色上只有 3.9:1，换成主题里数字、属性用的浅蓝 */
+.article-content pre code .hljs-section {
+  color: #79c0ff;
 }
 
 /* 代码块：深色的终端风格 */
@@ -214,7 +222,7 @@
   z-index: 1;
   padding: 4px 10px;
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 500;
   color: #cbd5e1;
   background: #1e293b;
@@ -355,6 +363,13 @@
   text-align: left;
   vertical-align: top;
   border: 1px solid var(--color-border);
+}
+
+/* 第一列是行标题。表格挤到放不下时各列都缩到最窄，汉字的最窄宽度只有一个字，
+   第一列就会变成一字一行；给它留出三四个字的宽度（min-width 含内边距） */
+.article-content th:first-child,
+.article-content td:first-child {
+  min-width: calc(4.5em + 2rem + 2px); /* 放得下四个汉字（含两侧内边距和边框） */
 }
 
 .article-content th {

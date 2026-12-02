@@ -26,7 +26,11 @@ const Router = (() => {
   function parse(hash) {
     const raw = String(hash || '').replace(/^#/, '');
     const mark = raw.indexOf('?');
-    const path = (mark === -1 ? raw : raw.slice(0, mark)) || '/';
+    let path = mark === -1 ? raw : raw.slice(0, mark);
+    // 没有以 / 开头的片段（比如别人随手加的 #top、#comments）也当作一个路径：
+    // 它会被兜底路由接住、显示 404 页面，而不是匹配失败后正文区一片空白
+    if (!path) path = '/';
+    else if (!path.startsWith('/')) path = `/${path}`;
     const query = {};
     if (mark !== -1) {
       new URLSearchParams(raw.slice(mark + 1)).forEach((value, key) => {

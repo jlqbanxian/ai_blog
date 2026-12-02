@@ -6,6 +6,8 @@
  */
 const Blog = (() => {
   const app = document.getElementById('app');
+  const compactToc = window.matchMedia('(max-width: 768px)');
+  const TOC_OPEN_LIMIT = 12; // 目录条目超过这个数目的长文默认折叠（桌面端也一样）：展开的话第一屏全是目录
   const markdownCache = new Map(); // 文件地址 → Promise<正文>
   const bodyTextCache = new Map(); // slug → 小写正文，用于全文搜索
   let bodyIndexPromise = null; // 首次建索引的 Promise，只跑一次
@@ -218,7 +220,7 @@ const Blog = (() => {
     const path = Router.current().path;
     const shouldFocus = lastRenderedPath !== null && lastRenderedPath !== path;
     lastRenderedPath = path;
-    if (!shouldFocus) return;
+    if (!shouldFocus || document.activeElement?.matches('[data-article-search]')) return;
     const heading = app.querySelector('h1');
     if (!heading) return;
     heading.setAttribute('tabindex', '-1');
@@ -339,13 +341,17 @@ const Blog = (() => {
     });
 
     toc.innerHTML = `
-      <p class="article-toc-title">目录</p>
-      <ol class="article-toc-list">
-        ${items.map((item) => `
-          <li class="article-toc-item article-toc-level-${item.level}">
-            <a class="article-toc-link" href="#/article/${encodeURIComponent(slug)}" data-toc-target="${escapeHtml(item.id)}">${escapeHtml(item.text)}</a>
-          </li>`).join('')}
-      </ol>`;
+      <summary class="article-toc-title">文章目录 <span class="article-toc-count">${items.length} 节</span></summary>
+      <nav aria-label="文章目录">
+        <ol class="article-toc-list">
+          ${items.map((item) => `
+            <li class="article-toc-item article-toc-level-${item.level}">
+              <a class="article-toc-link" href="#/article/${encodeURIComponent(slug)}" data-toc-target="${escapeHtml(item.id)}">${escapeHtml(item.text)}</a>
+            </li>`).join('')}
+        </ol>
+      </nav>`;
+    toc.dataset.entries = String(items.length);
+    toc.open = tocStartsOpen(items.length);
     toc.hidden = false;
 
     if ('IntersectionObserver' in window) {
@@ -361,17 +367,30 @@ const Blog = (() => {
     }
   }
 
+  /** 目录一开始是展开还是折叠：手机上折叠；桌面端只在条目不多时展开 */
+  function tocStartsOpen(entries) {
+    return !compactToc.matches && entries <= TOC_OPEN_LIMIT;
+  }
+
+  compactToc.addEventListener('change', () => {
+    const toc = app.querySelector('.article-toc:not([hidden])');
+    if (!toc) return;
+    if (compactToc.matches && toc.contains(document.activeElement)) {
+      toc.querySelector('summary').focus({ preventScroll: true });
+    }
+    toc.open = tocStartsOpen(Number(toc.dataset.entries) || 0);
+  });
+
   /* -------------------------------- 模板片段 ------------------------------ */
 
   function breadcrumbTpl(post, currentLabel) {
     return `
       <nav class="article-breadcrumb" aria-label="面包屑">
-        <a href="#/" class="back-link"><span aria-hidden="true">&larr;</span> 返回首页</a>
         <div class="breadcrumb-path">
           <a href="#/">首页</a>
           ${post && post.category ? `<span class="breadcrumb-sep" aria-hidden="true">/</span><a href="${homeHref({ category: post.category })}">${escapeHtml(post.category)}</a>` : ''}
           <span class="breadcrumb-sep" aria-hidden="true">/</span>
-          <span class="breadcrumb-current">${escapeHtml(currentLabel)}</span>
+          <span class="breadcrumb-current" aria-current="page">${escapeHtml(currentLabel)}</span>
         </div>
       </nav>`;
   }
@@ -379,7 +398,38 @@ const Blog = (() => {
   /** 标签胶囊。点击后按这个标签筛选，其余筛选条件（搜索词、分类）保持不变 */
   function chipTpl(tag, filters) {
     const active = filters.tag === tag;
-    return `<a class="tag${active ? ' is-active' : ''}" href="${homeHref({ ...filters, tag })}">#${escapeHtml(tag)}</a>`;
+    return `<a class="tag${active ? ' is-active' : ''}"${active ? ' aria-current="true"' : ''} data-tag="${escapeHtml(tag)}" href="${homeHref({ ...filters, tag })}">#${escapeHtml(tag)}</a>`;
+  }
+
+  /**
+   * 记下键盘焦点所在的筛选链接。筛选会重绘结果区和侧栏，原来那个链接随之被换掉；
+   * 重绘后 restoreFilterFocus() 把焦点还给同一个分类或标签，键盘用户不会突然丢了位置。
+   */
+  function rememberFilterFocus() {
+    const active = document.activeElement;
+    if (!active || !app.contains(active)) return null;
+    const card = active.closest('.card');
+    const category = active.matches('.category-item, .card-category');
+    return {
+      category,
+      name: category ? active.dataset.category : active.classList.contains('tag') ? active.dataset.tag : null,
+      slug: card ? card.dataset.slug : null,
+      sidebar: Boolean(active.closest('.sidebar')),
+    };
+  }
+
+  function restoreFilterFocus(memory) {
+    if (!memory || memory.name === null) return;
+    const selector = memory.category ? '.category-item, .card-category' : '.tag';
+    const key = memory.category ? 'category' : 'tag';
+    // 同名链接在卡片、分类行、侧栏里都有：只回到原来那一块（侧栏或正文区）里的
+    const inRegion = [...app.querySelectorAll(selector)].filter((item) => item.dataset[key] === memory.name
+      && Boolean(item.closest('.sidebar')) === memory.sidebar
+      && item.getClientRects().length);
+    // 同一张卡片里的链接优先；激活的那个链接已经不在了（比如所在卡片被筛掉），就把焦点交给结果标题，
+    // 下一次 Tab 正好落在第一篇结果上。
+    const sameCard = memory.slug ? inRegion.find((item) => item.closest('.card')?.dataset.slug === memory.slug) : null;
+    (sameCard || inRegion[0] || app.querySelector('#homeListTitle'))?.focus({ preventScroll: true });
   }
 
   function shellTpl(inner) {
@@ -445,6 +495,11 @@ const Blog = (() => {
         </figure>`
       : '';
 
+    // headline 里的 \n 是写文案的人指定的换行：每一行单独包起来，放不下要折行时浏览器才会把这一行分得均匀
+    const title = headline
+      ? `<h1 class="hero-title" id="hero-title">${headline.split('\n').map((line) => `<span class="hero-line">${escapeHtml(line)}</span>`).join('\n')}</h1>`
+      : '<span id="hero-title"></span>';
+
     return `
       <section class="hero${photo ? '' : ' hero--no-photo'}${heroEntered ? '' : ' is-enter'}" aria-labelledby="hero-title">
         <div class="hero-text">
@@ -457,7 +512,7 @@ const Blog = (() => {
               return `<a class="hero-social" href="${escapeHtml(href)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''}>${escapeHtml(item.name)}<span aria-hidden="true">&nbsp;↗</span></a>`;
             }).join('')}
           </p>
-          ${headline ? `<h1 class="hero-title" id="hero-title">${escapeHtml(headline)}</h1>` : '<span id="hero-title"></span>'}
+          ${title}
           ${detail ? `<p class="hero-detail">${escapeHtml(detail)}</p>` : ''}
           ${stats.length ? `<ul class="hero-stats" aria-label="博客概况">${stats.map((text) => `<li>${escapeHtml(text)}</li>`).join('')}</ul>` : ''}
           <div class="hero-actions">
@@ -478,24 +533,52 @@ const Blog = (() => {
     const published = getPublishedPosts();
     const posts = filterPosts(published, filters);
     const hasFilter = Boolean(filters.q || filters.tag || filters.category);
-    const hero = hasFilter ? '' : heroTpl(published); // 有筛选条件时结果优先，不放首屏介绍
-    if (hero) heroEntered = true;
-    const headingTag = hero ? 'h2' : 'h1'; // 有首屏时页面的大标题是首屏那一句，列表标题降一级
+    const categories = countBy(published, (post) => (post.category ? [post.category] : []));
+    const tags = countBy(published, tagsOf);
+    const focusMemory = rememberFilterFocus();
 
-    app.innerHTML = `
-      <div class="container">
-        ${hero}
-        <div class="home-layout">
-          <section class="home-main">
-            ${hasFilter ? filterBarTpl(filters) : ''}
-            <div class="section-heading">
-              <${headingTag} class="section-heading-title"><span class="section-heading-bar" aria-hidden="true"></span>${escapeHtml(listTitle(filters))} <span class="section-heading-count">(${posts.length})</span></${headingTag}>
-            </div>
-            ${posts.length ? `<div class="card-list">${posts.map((post) => cardTpl(post, filters)).join('')}</div>` : emptyTpl()}
-          </section>
-          ${sidebarTpl(published, filters)}
-        </div>
-      </div>`;
+    // 筛选和全文索引只更新结果区，保留搜索输入框及光标。
+    if (!app.querySelector('.home-layout')) {
+      app.innerHTML = `
+        <div class="container">
+          <div class="home-intro"></div>
+          <div class="home-layout">
+            <section class="home-main" aria-labelledby="homeListTitle">
+              <div class="section-heading"></div>
+              <div class="home-search" role="search" aria-label="在文章列表中搜索">
+                <label for="homeSearchInput">搜索文章</label>
+                <input type="search" id="homeSearchInput" placeholder="标题、标签或正文"
+                  autocomplete="off" enterkeyhint="search" data-article-search>
+              </div>
+              <div class="home-categories"></div>
+              <div class="home-results"></div>
+            </section>
+            <aside class="sidebar"></aside>
+          </div>
+        </div>`;
+    }
+
+    const intro = app.querySelector('.home-intro');
+    if (hasFilter) {
+      intro.replaceChildren();
+    } else if (!intro.firstElementChild) {
+      intro.innerHTML = heroTpl(published);
+      heroEntered = true;
+    }
+
+    const headingTag = hasFilter ? 'h1' : 'h2';
+    app.querySelector('.section-heading').innerHTML = `
+      <${headingTag} class="section-heading-title" id="homeListTitle" tabindex="-1"><span class="section-heading-bar" aria-hidden="true"></span>${escapeHtml(listTitle(filters))} <span class="section-heading-count">(${posts.length})</span></${headingTag}>`;
+    const categoryRow = app.querySelector('.home-categories');
+    categoryRow.innerHTML = mobileCategoriesTpl(categories, filters);
+    app.querySelector('.home-results').innerHTML = `
+      ${hasFilter ? filterBarTpl(filters) : ''}
+      ${posts.length ? `<div class="card-list">${posts.map((post) => cardTpl(post, filters)).join('')}</div>` : emptyTpl()}`;
+    const sidebar = app.querySelector('.sidebar');
+    const sidebarHtml = sidebarTpl(categories, tags, filters);
+    sidebar.innerHTML = sidebarHtml;
+    sidebar.hidden = !sidebarHtml.trim(); // 没有分类也没有标签时整块侧栏不占位
+    restoreFilterFocus(focusMemory);
 
     setPageMeta({
       title: SITE_CONFIG.title,
@@ -538,9 +621,9 @@ const Blog = (() => {
     const url = `#/article/${encodeURIComponent(post.slug)}`;
     const title = escapeHtml(post.title || post.slug);
     return `
-      <article class="card">
+      <article class="card" data-slug="${escapeHtml(post.slug)}">
         <div class="card-meta">
-          ${post.category ? `<a class="card-category" href="${homeHref({ ...filters, category: post.category })}">${escapeHtml(post.category)}</a>` : ''}
+          ${post.category ? `<a class="card-category" data-category="${escapeHtml(post.category)}" href="${homeHref({ ...filters, category: post.category })}">${escapeHtml(post.category)}</a>` : ''}
           ${post.date ? `<time class="card-date" datetime="${escapeHtml(post.date)}">${escapeHtml(post.date)}</time>` : ''}
         </div>
         <h2 class="card-title"><a class="card-link" href="${url}">${title}</a></h2>
@@ -561,24 +644,38 @@ const Blog = (() => {
       </div>`;
   }
 
-  /** 侧栏：分类和标签。作者的介绍放在首页首屏（heroTpl），这里不再重复一遍 */
-  function sidebarTpl(posts, filters) {
-    const categories = countBy(posts, (post) => (post.category ? [post.category] : []));
-    const tags = countBy(posts, tagsOf);
-
+  function categoryItemTpl(name, filters, count) {
+    const active = filters.category === name;
     return `
-      <aside class="sidebar">
+      <li>
+        <a class="category-item${active ? ' is-active' : ''}"${active ? ' aria-current="true"' : ''}
+          data-category="${escapeHtml(name)}"
+          href="${homeHref({ ...filters, category: name })}">
+          <span class="category-name">${escapeHtml(name || '全部')}</span>
+          ${count === undefined ? '' : `<span class="category-count">${count}</span>`}
+        </a>
+      </li>`;
+  }
+
+  function mobileCategoriesTpl(categories, filters) {
+    if (!categories.length) return '';
+    return `
+      <nav class="home-category-filter" aria-label="按分类筛选文章">
+        <ul class="category-list">
+          ${categoryItemTpl('', filters)}
+          ${categories.map(([name]) => categoryItemTpl(name, filters)).join('')}
+        </ul>
+      </nav>`;
+  }
+
+  /** 桌面侧栏显示分类和标签，单栏布局把分类放到结果前。 */
+  function sidebarTpl(categories, tags, filters) {
+    return `
         ${categories.length ? `
-          <div class="sidebar-card">
+          <div class="sidebar-card sidebar-categories">
             <h2 class="sidebar-card-title"><span class="sidebar-card-bar amber" aria-hidden="true"></span>分类</h2>
             <ul class="category-list">
-              ${categories.map(([name, count]) => `
-                <li>
-                  <a class="category-item${filters.category === name ? ' is-active' : ''}" href="${homeHref({ ...filters, category: name })}">
-                    <span class="category-name">${escapeHtml(name)}</span>
-                    <span class="category-count">${count}</span>
-                  </a>
-                </li>`).join('')}
+              ${categories.map(([name, count]) => categoryItemTpl(name, filters, count)).join('')}
             </ul>
           </div>` : ''}
 
@@ -586,8 +683,7 @@ const Blog = (() => {
           <div class="sidebar-card">
             <h2 class="sidebar-card-title"><span class="sidebar-card-bar indigo" aria-hidden="true"></span>标签</h2>
             <div class="tag-cloud">${tags.map(([tag]) => chipTpl(tag, filters)).join('')}</div>
-          </div>` : ''}
-      </aside>`;
+          </div>` : ''}`;
   }
 
   /* -------------------------------- 文章页 ------------------------------- */
@@ -665,7 +761,7 @@ const Blog = (() => {
         <span class="article-meta-item">约 ${estimateReadingTime(markdown)} 分钟读完</span>
       </div>
       ${post.published === false ? '<p class="draft-notice">这是一篇草稿（配置里写的是 <code>published: false</code>），不会出现在文章列表里，只有知道地址的人才能打开。</p>' : ''}
-      <nav class="article-toc" aria-label="文章目录" hidden></nav>
+      <details class="article-toc" hidden></details>
       <div class="article-content">${renderMarkdown(markdown)}</div>
       ${tags.length ? `<div class="article-tags"><span class="article-tags-label">标签：</span>${tags.map((tag) => chipTpl(tag, {})).join('')}</div>` : ''}
       ${postNavTpl(post)}`;
